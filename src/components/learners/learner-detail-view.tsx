@@ -1,0 +1,398 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  BellRing,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  GraduationCap,
+  Mail,
+  Pencil,
+  RefreshCw,
+  Send,
+} from "lucide-react";
+import { toast } from "sonner";
+import { CountryCell } from "@/components/learners/country-cell";
+import { LearnerFormDrawer } from "@/components/learners/learner-form";
+import { LevelBadge } from "@/components/learners/level-badge";
+import { RecordCompletionDialog } from "@/components/learners/record-completion-dialog";
+import { RenewalBadge } from "@/components/learners/renewal-badge";
+import { RenewSubscriptionDialog } from "@/components/learners/renew-subscription-dialog";
+import { SendEmailDialog } from "@/components/learners/send-email-dialog";
+import { StatusBadge } from "@/components/learners/status-badge";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { LearnerDetail, Plan, Teacher } from "@/lib/data/types";
+import {
+  buildGmailComposeUrl,
+  buildMailtoUrl,
+  buildPaymentReminderDraft,
+} from "@/lib/email/learner-mail";
+
+export interface LearnerDetailViewProps {
+  learner: LearnerDetail;
+  plans: Plan[];
+  teachers: Teacher[];
+}
+
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  status_change: "Status updated",
+  level_change: "CEFR level updated",
+  plan_change: "Plan updated",
+  renewal: "Subscription renewed",
+  note: "Operations note",
+};
+
+export function LearnerDetailView({
+  learner,
+  plans,
+  teachers,
+}: LearnerDetailViewProps) {
+  const [editOpen, setEditOpen] = React.useState(false);
+  const [renewOpen, setRenewOpen] = React.useState(false);
+  const [completionOpen, setCompletionOpen] = React.useState(false);
+  const [emailOpen, setEmailOpen] = React.useState(false);
+
+  const handleSendPaymentReminder = () => {
+    const draft = buildPaymentReminderDraft(learner);
+    const mailtoUrl = buildMailtoUrl(draft);
+    const gmailUrl = buildGmailComposeUrl(draft);
+    window.location.href = mailtoUrl;
+    toast.success(`Payment reminder drafted for ${learner.fullName}`, {
+      action: {
+        label: "Open in Gmail",
+        onClick: () => {
+          window.open(gmailUrl, "_blank", "noopener,noreferrer");
+        },
+      },
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link
+          href="/learners"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to learners
+        </Link>
+      </div>
+
+      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-card sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <Avatar name={learner.fullName} size="lg" />
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                {learner.fullName}
+              </h1>
+              <StatusBadge status={learner.status} />
+              <LevelBadge level={learner.englishLevel} />
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-4 text-sm text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                {learner.email}
+              </span>
+              {learner.companyName ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2
+                    className="h-3.5 w-3.5 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  {learner.companyName}
+                </span>
+              ) : null}
+              <CountryCell countryCode={learner.countryCode} />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="secondary">
+                <Mail className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                Send mail
+                <ChevronDown
+                  className="h-3.5 w-3.5 text-slate-400"
+                  aria-hidden="true"
+                />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onSelect={handleSendPaymentReminder}>
+                <BellRing
+                  className="h-4 w-4 text-rose-500"
+                  aria-hidden="true"
+                />
+                Send payment reminder
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setEmailOpen(true)}>
+                <Send className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                Send custom email
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {learner.pendingCompletionFcfa > 0 ? (
+            <Button variant="secondary" onClick={() => setCompletionOpen(true)}>
+              <CheckCircle2
+                className="h-4 w-4 text-amber-500"
+                aria-hidden="true"
+              />
+              Record completion
+            </Button>
+          ) : null}
+
+          <Button variant="secondary" onClick={() => setRenewOpen(true)}>
+            <RefreshCw className="h-4 w-4 text-slate-500" aria-hidden="true" />
+            Renew subscription
+          </Button>
+          <Button variant="primary" onClick={() => setEditOpen(true)}>
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Edit learner
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Current Subscription &amp; History
+            </h2>
+
+            {learner.pendingCompletionFcfa > 0 ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs">
+                <div>
+                  <p className="font-semibold text-amber-950">
+                    2nd installment balance due:{" "}
+                    <span className="font-mono">
+                      {new Intl.NumberFormat("fr-FR").format(
+                        learner.pendingCompletionFcfa
+                      )}{" "}
+                      FCFA
+                    </span>
+                  </p>
+                  {learner.pendingCompletionDueDate ? (
+                    <p className="mt-0.5 text-amber-800">
+                      Due date:{" "}
+                      <span className="font-mono">
+                        {learner.pendingCompletionDueDate}
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setCompletionOpen(true)}
+                >
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 text-amber-600"
+                    aria-hidden="true"
+                  />
+                  Record completion
+                </Button>
+              </div>
+            ) : null}
+
+            <div className="mt-4 grid grid-cols-1 gap-4 rounded-lg border border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-slate-500">Plan</p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">
+                  {learner.planName}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Next renewal</p>
+                <p className="mt-1 font-mono text-sm text-slate-800">
+                  {learner.renewalDate}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Time remaining</p>
+                <div className="mt-1">
+                  <RenewalBadge daysLeft={learner.daysLeft} />
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th scope="col" className="pb-2 font-medium">
+                      Plan
+                    </th>
+                    <th scope="col" className="pb-2 font-medium">
+                      Period start
+                    </th>
+                    <th scope="col" className="pb-2 font-medium">
+                      Renewal date
+                    </th>
+                    <th scope="col" className="pb-2 font-medium">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {learner.subscriptions.map((sub) => (
+                    <tr key={sub.id}>
+                      <td className="py-2.5 font-medium text-slate-800">
+                        {sub.planName}
+                      </td>
+                      <td className="py-2.5 font-mono text-slate-600">
+                        {sub.startDate}
+                      </td>
+                      <td className="py-2.5 font-mono text-slate-600">
+                        {sub.renewalDate}
+                      </td>
+                      <td className="py-2.5">
+                        <Badge
+                          variant={
+                            sub.status === "active"
+                              ? "success"
+                              : sub.status === "paused"
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
+                          {sub.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Activity Timeline
+            </h2>
+            {learner.events.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">
+                No activity events recorded yet.
+              </p>
+            ) : (
+              <ol className="mt-4 space-y-4">
+                {learner.events.map((event) => (
+                  <li
+                    key={event.id}
+                    className="flex items-start justify-between gap-4 border-l-2 border-slate-200 pl-4"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">
+                        {EVENT_TYPE_LABELS[event.type] ?? event.type}
+                      </p>
+                      <p className="mt-0.5 text-sm text-slate-600">
+                        {event.fromValue
+                          ? `${event.fromValue} → ${event.toValue ?? ""}`
+                          : event.toValue}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        By {event.actorName}
+                      </p>
+                    </div>
+                    <time
+                      dateTime={event.createdAt}
+                      className="shrink-0 font-mono text-xs text-slate-400"
+                    >
+                      {event.createdAt.slice(0, 10)}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+
+        <aside className="space-y-6">
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Learning Details
+            </h2>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="inline-flex items-center gap-1.5 text-slate-500">
+                  <GraduationCap
+                    className="h-4 w-4 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  Teacher
+                </dt>
+                <dd className="font-medium text-slate-800">
+                  {learner.teacherName ?? "Unassigned"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="inline-flex items-center gap-1.5 text-slate-500">
+                  <Calendar
+                    className="h-4 w-4 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  Enrolled
+                </dt>
+                <dd className="font-mono text-xs text-slate-700">
+                  {learner.enrolledAt}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Operations Notes
+            </h2>
+            <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">
+              {learner.notes || "No notes added yet."}
+            </p>
+          </section>
+        </aside>
+      </div>
+
+      <LearnerFormDrawer
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        learner={learner}
+        plans={plans}
+        teachers={teachers}
+      />
+
+      <RenewSubscriptionDialog
+        open={renewOpen}
+        onOpenChange={setRenewOpen}
+        learner={learner}
+        plans={plans}
+      />
+
+      <RecordCompletionDialog
+        open={completionOpen}
+        onOpenChange={setCompletionOpen}
+        learner={learner}
+      />
+
+      <SendEmailDialog
+        open={emailOpen}
+        onOpenChange={setEmailOpen}
+        learner={learner}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,46 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
+import {
+  createMockFinanceRepository,
+  type FinanceRepository,
+} from "@/lib/data/mock/finance-repository";
+import { createMockLearnerRepository } from "@/lib/data/mock/learner-repository";
+import { createMockTeacherRepository } from "@/lib/data/mock/teacher-repository";
+import { createSupabaseFinanceRepository } from "@/lib/data/supabase/finance-repository";
+import { createSupabaseLearnerRepository } from "@/lib/data/supabase/learner-repository";
+import { createSupabaseTeacherRepository } from "@/lib/data/supabase/teacher-repository";
+import type { LearnerRepository, TeacherRepository } from "@/lib/data/types";
+
+function shouldUseSupabase(explicitClient?: SupabaseClient<Database>): boolean {
+  if (process.env.DATA_SOURCE === "mock" || process.env.VITEST) {
+    return false;
+  }
+  return Boolean(explicitClient);
+}
+
+export function getLearnerRepository(
+  client?: SupabaseClient<Database>
+): LearnerRepository {
+  if (shouldUseSupabase(client) && client) {
+    return createSupabaseLearnerRepository(client);
+  }
+  return createMockLearnerRepository();
+}
+
+export function getTeacherRepository(
+  client?: SupabaseClient<Database>
+): TeacherRepository {
+  if (shouldUseSupabase(client) && client) {
+    return createSupabaseTeacherRepository(client);
+  }
+  return createMockTeacherRepository();
+}
+
+export function getFinanceRepository(
+  client?: SupabaseClient<Database>
+): FinanceRepository {
+  if (shouldUseSupabase(client) && client) {
+    return createSupabaseFinanceRepository(client);
+  }
+  return createMockFinanceRepository();
+}

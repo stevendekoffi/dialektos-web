@@ -1,0 +1,147 @@
+import type { Tables } from "@/lib/supabase/database.types";
+import type {
+  LearnerEvent,
+  LearnerEventType,
+  LearnerOverview,
+  PaymentMode,
+  Plan,
+  Subscription,
+  SubscriptionKind,
+  Teacher,
+  TeacherPaymentMethod,
+} from "@/lib/data/types";
+import type { CefrLevel } from "@/lib/domain/cefr";
+import type { PaymentMethod } from "@/lib/domain/payment-methods";
+import type { LearnerStatus, SubscriptionStatus } from "@/lib/domain/status";
+
+export function mapPlanRow(row: Tables<"plans">): Plan {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    priceAmount: Number(row.price_fcfa),
+    currency: row.currency,
+    billingPeriodDays: row.billing_period_days,
+    sessionsPerMonth: row.calls_per_month,
+    isActive: row.is_active,
+  };
+}
+
+export function mapOverviewRow(row: Tables<"learners_overview">): LearnerOverview {
+  return {
+    id: row.id ?? "",
+    profileId: row.profile_id,
+    fullName: row.full_name ?? "",
+    email: row.email ?? "",
+    companyId: null,
+    companyName: row.company_name,
+    countryCode: (row.country_code ?? "").trim().toUpperCase(),
+    englishLevel: (row.english_level ?? "B1") as CefrLevel,
+    status: (row.status ?? "active") as LearnerStatus,
+    teacherId: row.teacher_id,
+    teacherName: row.teacher_name,
+    planId: row.plan_id ?? "",
+    planSlug: row.plan_slug ?? "",
+    planName: row.plan_name ?? "",
+    renewalDate: (row.renewal_date ?? "").slice(0, 10),
+    daysLeft: Number(row.days_left ?? 0),
+    pendingCompletionFcfa: Number(row.pending_completion_fcfa ?? 0),
+    pendingCompletionDueDate: row.pending_completion_due_date
+      ? row.pending_completion_due_date.slice(0, 10)
+      : null,
+    enrolledAt: (row.enrolled_at ?? "").slice(0, 10),
+    notes: row.notes ?? "",
+    createdAt: row.created_at ?? "",
+    updatedAt: row.updated_at ?? "",
+  };
+}
+
+export function mapTeacherRow(
+  row: Tables<"teachers">,
+  paymentMethodRows: Tables<"teacher_payment_methods">[]
+): Teacher {
+  const paymentMethods: TeacherPaymentMethod[] = paymentMethodRows.map((pm) => ({
+    method: pm.method as PaymentMethod,
+    phoneNumber: pm.phone_number,
+  }));
+
+  return {
+    id: row.id,
+    profileId: row.profile_id,
+    fullName: row.full_name,
+    email: row.email,
+    phoneCountryCode: row.phone_country_code,
+    phoneNumber: row.phone_number,
+    countryCode: row.country_code.trim().toUpperCase(),
+    classesTaught: (row.classes_taught ?? []) as CefrLevel[],
+    paymentMethods,
+    specialties: row.specialties ?? [],
+    status: row.status,
+  };
+}
+
+export function mapSubscriptionRow(
+  row: Tables<"subscriptions">,
+  plan?: { name: string; slug: string } | null
+): Subscription {
+  return {
+    id: row.id,
+    learnerId: row.learner_id,
+    planId: row.plan_id,
+    planName: plan?.name ?? "",
+    planSlug: plan?.slug ?? "",
+    amountFcfa: Number(row.amount_fcfa),
+    paymentMode: row.payment_mode as PaymentMode,
+    paidAmountFcfa: Number(row.paid_amount_fcfa),
+    remainingAmountFcfa: Number(row.remaining_amount_fcfa),
+    secondPaymentDueDate: row.second_payment_due_date
+      ? row.second_payment_due_date.slice(0, 10)
+      : null,
+    isSettled: row.is_settled,
+    kind: row.kind as SubscriptionKind,
+    billingDays: row.billing_days,
+    startDate: row.start_date.slice(0, 10),
+    renewalDate: row.renewal_date.slice(0, 10),
+    status: row.status as SubscriptionStatus,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapEventRow(row: Tables<"learner_events">): LearnerEvent {
+  const mappedType: LearnerEventType =
+    row.type === "completion" ? "renewal" : row.type;
+
+  return {
+    id: row.id,
+    learnerId: row.learner_id,
+    type: mappedType,
+    fromValue: row.from_value,
+    toValue: row.to_value,
+    actorName: row.actor_name,
+    createdAt: row.created_at,
+  };
+}
+
+export function sanitizePostgrestOrTerm(raw: string): string {
+  return raw
+    .replace(/[,()]/g, " ")
+    .replace(/[\\%_]/g, (ch) => `\\${ch}`)
+    .trim();
+}
+
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value
+  );
+}
+
+export function slugifyPlanName(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "plan"
+  );
+}
