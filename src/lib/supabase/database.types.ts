@@ -286,6 +286,9 @@ export type Database = {
           amount_fcfa: number
           billing_days: number
           created_at: string
+          discount_fcfa: number
+          discount_type: string
+          discount_value: number
           id: string
           is_current: boolean
           is_settled: boolean
@@ -306,6 +309,9 @@ export type Database = {
           amount_fcfa: number
           billing_days: number
           created_at?: string
+          discount_fcfa?: number
+          discount_type?: string
+          discount_value?: number
           id?: string
           is_current?: boolean
           is_settled?: boolean
@@ -325,6 +331,9 @@ export type Database = {
           amount_fcfa?: number
           billing_days?: number
           created_at?: string
+          discount_fcfa?: number
+          discount_type?: string
+          discount_value?: number
           id?: string
           is_current?: boolean
           is_settled?: boolean
@@ -474,6 +483,8 @@ export type Database = {
           enrolled_at: string | null
           full_name: string | null
           id: string | null
+          next_payment_date: string | null
+          next_payment_type: string | null
           notes: string | null
           pending_completion_due_date: string | null
           pending_completion_fcfa: number | null
@@ -512,6 +523,8 @@ export type Database = {
           p_actor_name?: string
           p_company_name?: string
           p_country_code: string
+          p_discount_type?: string
+          p_discount_value?: number
           p_email: string
           p_english_level: Database["public"]["Enums"]["cefr_level"]
           p_enrolled_at?: string
@@ -575,7 +588,7 @@ export type Database = {
       }
     }
     Enums: {
-      cefr_level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2"
+      cefr_level: "A1" | "A2" | "B1" | "B1+" | "B2" | "C1"
       learner_event_type:
         | "status_change"
         | "level_change"
@@ -717,7 +730,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      cefr_level: ["A1", "A2", "B1", "B2", "C1", "C2"],
+      cefr_level: ["A1", "A2", "B1", "B1+", "B2", "C1"],
       learner_event_type: [
         "status_change",
         "level_change",

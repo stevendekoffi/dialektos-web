@@ -87,15 +87,15 @@ describe("teachers domain, validation, and repository", () => {
       detailA1?.assignedLearners.every((l) => l.englishLevel === "A1")
     ).toBe(true);
 
-    // Add C2 and verify assigned learners update accordingly
-    await repo.update("teacher-1", { classesTaught: ["A1", "C2"] });
-    const detailA1C2 = await repo.get("teacher-1");
-    expect(detailA1C2?.assignedLearners.length).toBeGreaterThan(
+    // Add C1 and verify assigned learners update accordingly
+    await repo.update("teacher-1", { classesTaught: ["A1", "C1"] });
+    const detailA1C1 = await repo.get("teacher-1");
+    expect(detailA1C1?.assignedLearners.length).toBeGreaterThan(
       detailA1?.assignedLearners.length ?? 0
     );
     expect(
-      detailA1C2?.assignedLearners.every(
-        (l) => l.englishLevel === "A1" || l.englishLevel === "C2"
+      detailA1C1?.assignedLearners.every(
+        (l) => l.englishLevel === "A1" || l.englishLevel === "C1"
       )
     ).toBe(true);
   });

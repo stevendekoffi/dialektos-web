@@ -13,8 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { getTodayIsoInParis } from "@/lib/domain/renewal";
+import { AppDateInput } from "@/components/ui/date-input";
+import { formatAppDate, getTodayIsoInParis } from "@/lib/domain/renewal";
 
 function formatFcfa(amount: number): string {
   return `${new Intl.NumberFormat("fr-FR").format(amount)} FCFA`;
@@ -105,7 +105,10 @@ export function RecordCompletionDialog({
               </p>
               {learner.pendingCompletionDueDate ? (
                 <p className="text-[11px] text-amber-700">
-                  Due date: {learner.pendingCompletionDueDate}
+                  Due date:{" "}
+                  <span className="font-mono">
+                    {formatAppDate(learner.pendingCompletionDueDate)}
+                  </span>
                 </p>
               ) : null}
             </div>
@@ -121,11 +124,10 @@ export function RecordCompletionDialog({
             >
               Completion payment date
             </label>
-            <Input
+            <AppDateInput
               id="completion-payment-date"
-              type="date"
               value={paymentDate}
-              onChange={(e) => setPaymentDate(e.target.value)}
+              onChange={(iso) => setPaymentDate(iso)}
               required
             />
           </div>

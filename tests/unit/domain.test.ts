@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { formatCefrLabel } from "@/lib/domain/cefr";
+import { CEFR_LEVELS, formatCefrLabel } from "@/lib/domain/cefr";
 import {
+  computeDiscountBreakdown,
+  getDefaultFirstInstallmentFcfa,
+} from "@/lib/domain/payment-methods";
+import {
+  addDaysToIso,
+  formatAppDate,
+  formatDatesInText,
   formatRenewalLabel,
   getDaysLeft,
+  getDefaultInstallmentDelayDays,
   getRenewalUrgency,
 } from "@/lib/domain/renewal";
 
@@ -35,12 +43,67 @@ describe("renewal domain logic", () => {
 });
 
 describe("cefr domain logic", () => {
-  it("formats CEFR badges to match UI specification", () => {
+  it("harmonizes CEFR levels to A1, A2, B1, B1+, B2, C1 without C2", () => {
+    expect(CEFR_LEVELS).toEqual(["A1", "A2", "B1", "B1+", "B2", "C1"]);
     expect(formatCefrLabel("A1")).toBe("A1 Beginner");
     expect(formatCefrLabel("A2")).toBe("A2 Elementary");
     expect(formatCefrLabel("B1")).toBe("B1 Intermediate");
+    expect(formatCefrLabel("B1+")).toBe("B1+ Intermediate+");
     expect(formatCefrLabel("B2")).toBe("B2 Upper-Int");
     expect(formatCefrLabel("C1")).toBe("C1 Advanced");
-    expect(formatCefrLabel("C2")).toBe("C2 Proficient");
+  });
+
+  it("computes fixed and percentage discounts cleanly", () => {
+    expect(computeDiscountBreakdown(210000, "none", 50000)).toEqual({
+      discountFcfa: 0,
+      netPriceFcfa: 210000,
+    });
+    expect(computeDiscountBreakdown(210000, "fixed", 25000)).toEqual({
+      discountFcfa: 25000,
+      netPriceFcfa: 185000,
+    });
+    expect(computeDiscountBreakdown(210000, "percent", 10)).toEqual({
+      discountFcfa: 21000,
+      netPriceFcfa: 189000,
+    });
+  });
+});
+
+describe("app date formatting and installment defaults", () => {
+  it("formats dates consistently as MM - DD - YYYY", () => {
+    expect(formatAppDate("2026-12-08")).toBe("12 - 08 - 2026");
+    expect(formatAppDate("2026-03-18T09:00:00.000Z")).toBe("03 - 18 - 2026");
+    expect(formatAppDate(null)).toBe("—");
+    expect(
+      formatDatesInText("2027-01-12 (+90 days — renewed from 2026-10-14)")
+    ).toBe("01 - 12 - 2027 (+90 days — renewed from 10 - 14 - 2026)");
+  });
+
+  it("computes cycle dates and plan installment defaults", () => {
+    expect(addDaysToIso("2026-12-12", 90)).toBe("2027-03-12");
+    expect(getDefaultInstallmentDelayDays(90)).toBe(45);
+    expect(getDefaultInstallmentDelayDays(365)).toBe(183);
+
+    expect(
+      getDefaultFirstInstallmentFcfa({
+        slug: "booster-plus",
+        name: "Booster+",
+        priceAmount: 210000,
+      })
+    ).toBe(110000);
+    expect(
+      getDefaultFirstInstallmentFcfa({
+        slug: "booster",
+        name: "Booster",
+        priceAmount: 165000,
+      })
+    ).toBe(100000);
+    expect(
+      getDefaultFirstInstallmentFcfa({
+        slug: "cep",
+        name: "CEP",
+        priceAmount: 250000,
+      })
+    ).toBe(125000);
   });
 });

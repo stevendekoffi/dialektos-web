@@ -1,7 +1,16 @@
 import { addDays, differenceInCalendarDays, formatISO, parseISO } from "date-fns";
 import { CEFR_ORDER } from "@/lib/domain/cefr";
 import { getCountryName } from "@/lib/domain/countries";
-import { getDaysLeft, getTodayIsoInParis } from "@/lib/domain/renewal";
+import {
+  computeDiscountBreakdown,
+  getDefaultFirstInstallmentFcfa,
+} from "@/lib/domain/payment-methods";
+import {
+  addDaysToIso,
+  getDaysLeft,
+  getDefaultInstallmentDelayDays,
+  getTodayIsoInParis,
+} from "@/lib/domain/renewal";
 import type { LearnerStatus } from "@/lib/domain/status";
 import type {
   Company,
@@ -34,10 +43,21 @@ function getSharedMockStore(): MockStore {
 }
 
 function toOverview(learner: LearnerDetail): LearnerOverview {
-  const daysLeft = getDaysLeft(learner.renewalDate);
   const pendingSub = learner.subscriptions.find(
     (s) => !s.isSettled && s.remainingAmountFcfa > 0
   );
+  const pendingCompletionFcfa = pendingSub?.remainingAmountFcfa ?? 0;
+  const pendingCompletionDueDate = pendingSub?.secondPaymentDueDate ?? null;
+  const nextPaymentType: "completion" | "renewal" =
+    pendingCompletionFcfa > 0 && pendingCompletionDueDate
+      ? "completion"
+      : "renewal";
+  const nextPaymentDate =
+    nextPaymentType === "completion" && pendingCompletionDueDate
+      ? pendingCompletionDueDate
+      : learner.renewalDate;
+  const daysLeft = getDaysLeft(nextPaymentDate);
+
   return {
     id: learner.id,
     profileId: learner.profileId,
@@ -54,9 +74,11 @@ function toOverview(learner: LearnerDetail): LearnerOverview {
     planSlug: learner.planSlug,
     planName: learner.planName,
     renewalDate: learner.renewalDate,
+    nextPaymentDate,
+    nextPaymentType,
     daysLeft,
-    pendingCompletionFcfa: pendingSub?.remainingAmountFcfa ?? 0,
-    pendingCompletionDueDate: pendingSub?.secondPaymentDueDate ?? null,
+    pendingCompletionFcfa,
+    pendingCompletionDueDate,
     enrolledAt: learner.enrolledAt,
     notes: learner.notes,
     createdAt: learner.createdAt,
@@ -229,11 +251,23 @@ export function createMockLearnerRepository(
       const pendingSub = found.subscriptions.find(
         (s) => !s.isSettled && s.remainingAmountFcfa > 0
       );
+      const pendingCompletionFcfa = pendingSub?.remainingAmountFcfa ?? 0;
+      const pendingCompletionDueDate = pendingSub?.secondPaymentDueDate ?? null;
+      const nextPaymentType: "completion" | "renewal" =
+        pendingCompletionFcfa > 0 && pendingCompletionDueDate
+          ? "completion"
+          : "renewal";
+      const nextPaymentDate =
+        nextPaymentType === "completion" && pendingCompletionDueDate
+          ? pendingCompletionDueDate
+          : found.renewalDate;
       return {
         ...found,
-        daysLeft: getDaysLeft(found.renewalDate),
-        pendingCompletionFcfa: pendingSub?.remainingAmountFcfa ?? 0,
-        pendingCompletionDueDate: pendingSub?.secondPaymentDueDate ?? null,
+        nextPaymentDate,
+        nextPaymentType,
+        daysLeft: getDaysLeft(nextPaymentDate),
+        pendingCompletionFcfa,
+        pendingCompletionDueDate,
         subscriptions: [...found.subscriptions],
         events: [...found.events],
       };
@@ -272,26 +306,43 @@ export function createMockLearnerRepository(
         ) || plan.billingPeriodDays
       );
 
+      const discountType = input.discountType ?? "none";
+      const discountValue = Math.max(0, Number(input.discountValue ?? 0));
+      const { discountFcfa, netPriceFcfa } = computeDiscountBreakdown(
+        plan.priceAmount,
+        discountType,
+        discountValue
+      );
+
       const paymentMode = input.paymentMode ?? "full";
+      const defaultFirst = getDefaultFirstInstallmentFcfa({
+        ...plan,
+        priceAmount: netPriceFcfa,
+      });
       const paidAmountFcfa =
-        paymentMode === "installment"
+        paymentMode === "installment" && netPriceFcfa > 0
           ? Math.min(
-              plan.priceAmount,
-              Math.max(0, input.paidAmountFcfa ?? Math.round(plan.priceAmount / 2))
+              netPriceFcfa,
+              Math.max(0, input.paidAmountFcfa ?? defaultFirst)
             )
-          : plan.priceAmount;
+          : netPriceFcfa;
       const remainingAmountFcfa =
-        paymentMode === "installment"
-          ? Math.max(0, plan.priceAmount - paidAmountFcfa)
+        paymentMode === "installment" && netPriceFcfa > 0
+          ? Math.max(0, netPriceFcfa - paidAmountFcfa)
           : 0;
       const isSettled = remainingAmountFcfa === 0;
+      const defaultDelay = getDefaultInstallmentDelayDays(plan.billingPeriodDays);
       const secondPaymentDueDate =
         !isSettled
           ? input.secondPaymentDueDate?.trim() ||
-            formatISO(addDays(parseISO(enrolledAt), 30), {
-              representation: "date",
-            })
+            addDaysToIso(enrolledAt, defaultDelay)
           : null;
+      const nextPaymentType: "completion" | "renewal" =
+        !isSettled && secondPaymentDueDate ? "completion" : "renewal";
+      const nextPaymentDate =
+        nextPaymentType === "completion" && secondPaymentDueDate
+          ? secondPaymentDueDate
+          : input.renewalDate;
 
       const sub: Subscription = {
         id: `sub-${crypto.randomUUID().slice(0, 8)}`,
@@ -315,6 +366,10 @@ export function createMockLearnerRepository(
             : input.status === "paused"
               ? "paused"
               : "active",
+        isCurrent: true,
+        discountType,
+        discountValue,
+        discountFcfa,
         createdAt: nowIso,
       };
 
@@ -334,7 +389,9 @@ export function createMockLearnerRepository(
         planSlug: plan.slug,
         planName: plan.name,
         renewalDate: input.renewalDate,
-        daysLeft: getDaysLeft(input.renewalDate),
+        nextPaymentDate,
+        nextPaymentType,
+        daysLeft: getDaysLeft(nextPaymentDate),
         pendingCompletionFcfa: remainingAmountFcfa,
         pendingCompletionDueDate: secondPaymentDueDate,
         enrolledAt,
@@ -474,31 +531,98 @@ export function createMockLearnerRepository(
             ? input.enrolledAt.trim()
             : firstSub.startDate
           : firstSub.startDate;
-        updated.subscriptions = [
-          {
-            ...firstSub,
-            planId: updated.planId,
-            planName: updated.planName,
-            planSlug: updated.planSlug,
-            amountFcfa:
-              nextPlan && input.planId && input.planId !== existing.planId
-                ? nextPlan.priceAmount
-                : firstSub.amountFcfa,
-            startDate: nextSubStart,
-            renewalDate: updated.renewalDate,
-            status:
-              updated.status === "churn"
-                ? "cancelled"
-                : updated.status === "paused"
-                  ? "paused"
-                  : "active",
-          },
-          ...updated.subscriptions.slice(1),
-        ];
+        const planChanged = Boolean(
+          nextPlan && input.planId && input.planId !== existing.planId
+        );
+        const subDiscount = firstSub.discountFcfa ?? 0;
+        const discountedTarget =
+          nextPlan ? Math.max(0, nextPlan.priceAmount - subDiscount) : 0;
+        const nextPaid =
+          planChanged && nextPlan
+            ? firstSub.isSettled && firstSub.kind !== "completion"
+              ? discountedTarget
+              : firstSub.isSettled
+                ? firstSub.paidAmountFcfa
+                : Math.min(firstSub.paidAmountFcfa, discountedTarget)
+            : firstSub.paidAmountFcfa;
+        const nextRemaining =
+          planChanged && nextPlan
+            ? firstSub.isSettled
+              ? 0
+              : Math.max(0, discountedTarget - nextPaid)
+            : firstSub.remainingAmountFcfa;
+        const nextBillingDays = Math.max(
+          1,
+          Math.min(
+            730,
+            differenceInCalendarDays(
+              parseISO(updated.renewalDate),
+              parseISO(nextSubStart)
+            ) || firstSub.billingDays
+          )
+        );
+        const enrollmentSyncIdx =
+          firstSub.kind !== "enrollment" &&
+          (input.enrolledAt?.trim() || input.renewalDate)
+            ? updated.subscriptions.findIndex((s) => s.kind === "enrollment")
+            : -1;
+
+        updated.subscriptions = updated.subscriptions.map((sub, sIdx) => {
+          if (sIdx === 0) {
+            return {
+              ...firstSub,
+              planId: updated.planId,
+              planName: updated.planName,
+              planSlug: updated.planSlug,
+              amountFcfa: nextPaid,
+              paidAmountFcfa: nextPaid,
+              remainingAmountFcfa: nextRemaining,
+              billingDays: nextBillingDays,
+              startDate: nextSubStart,
+              renewalDate: updated.renewalDate,
+              status:
+                updated.status === "churn"
+                  ? "cancelled"
+                  : updated.status === "paused"
+                    ? "paused"
+                    : "active",
+            };
+          }
+          if (sIdx === enrollmentSyncIdx) {
+            const syncedStart = input.enrolledAt?.trim() || sub.startDate;
+            const syncedRenewal =
+              firstSub.kind === "completion" && input.renewalDate
+                ? input.renewalDate
+                : sub.renewalDate;
+            return {
+              ...sub,
+              startDate: syncedStart,
+              renewalDate: syncedRenewal,
+              billingDays: Math.max(
+                1,
+                Math.min(
+                  730,
+                  differenceInCalendarDays(
+                    parseISO(syncedRenewal),
+                    parseISO(syncedStart)
+                  ) || sub.billingDays
+                )
+              ),
+            };
+          }
+          return sub;
+        });
       }
 
+      const refreshedOverview = toOverview(updated);
+      updated.nextPaymentDate = refreshedOverview.nextPaymentDate;
+      updated.nextPaymentType = refreshedOverview.nextPaymentType;
+      updated.daysLeft = refreshedOverview.daysLeft;
+      updated.pendingCompletionFcfa = refreshedOverview.pendingCompletionFcfa;
+      updated.pendingCompletionDueDate = refreshedOverview.pendingCompletionDueDate;
+
       store.learners[idx] = updated;
-      return toOverview(updated);
+      return refreshedOverview;
     },
 
     async changeStatus(
@@ -538,14 +662,12 @@ export function createMockLearnerRepository(
       const nowIso = new Date().toISOString();
 
       const paymentMode = input.paymentMode ?? "full";
+      const defaultFirst = getDefaultFirstInstallmentFcfa(nextPlan);
       const paidAmountFcfa =
         paymentMode === "installment"
           ? Math.min(
               nextPlan.priceAmount,
-              Math.max(
-                0,
-                input.paidAmountFcfa ?? Math.round(nextPlan.priceAmount / 2)
-              )
+              Math.max(0, input.paidAmountFcfa ?? defaultFirst)
             )
           : nextPlan.priceAmount;
       const remainingAmountFcfa =
@@ -553,11 +675,10 @@ export function createMockLearnerRepository(
           ? Math.max(0, nextPlan.priceAmount - paidAmountFcfa)
           : 0;
       const isSettled = remainingAmountFcfa === 0;
+      const defaultRenewDelay = getDefaultInstallmentDelayDays(extendDays);
       const secondPaymentDueDate = !isSettled
         ? input.secondPaymentDueDate?.trim() ||
-          formatISO(addDays(parseISO(paymentDate), 30), {
-            representation: "date",
-          })
+          addDaysToIso(paymentDate, defaultRenewDelay)
         : null;
 
       const newSub: Subscription = {
@@ -602,6 +723,13 @@ export function createMockLearnerRepository(
         createdAt: nowIso,
       });
 
+      const nextPaymentType: "completion" | "renewal" =
+        !isSettled && secondPaymentDueDate ? "completion" : "renewal";
+      const nextPaymentDate =
+        nextPaymentType === "completion" && secondPaymentDueDate
+          ? secondPaymentDueDate
+          : nextRenewalDate;
+
       const updated: LearnerDetail = {
         ...existing,
         status: "active",
@@ -609,14 +737,25 @@ export function createMockLearnerRepository(
         planSlug: nextPlan.slug,
         planName: nextPlan.name,
         renewalDate: nextRenewalDate,
-        daysLeft: getDaysLeft(nextRenewalDate),
+        nextPaymentDate,
+        nextPaymentType,
+        pendingCompletionFcfa: remainingAmountFcfa,
+        pendingCompletionDueDate: secondPaymentDueDate,
+        daysLeft: getDaysLeft(nextPaymentDate),
         updatedAt: nowIso,
         subscriptions: [newSub, ...existing.subscriptions],
         events: nextEvents,
       };
 
+      const refreshedOverview = toOverview(updated);
+      updated.nextPaymentDate = refreshedOverview.nextPaymentDate;
+      updated.nextPaymentType = refreshedOverview.nextPaymentType;
+      updated.daysLeft = refreshedOverview.daysLeft;
+      updated.pendingCompletionFcfa = refreshedOverview.pendingCompletionFcfa;
+      updated.pendingCompletionDueDate = refreshedOverview.pendingCompletionDueDate;
+
       store.learners[idx] = updated;
-      return toOverview(updated);
+      return refreshedOverview;
     },
 
     async recordCompletion(

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { addDays, formatISO, parseISO } from "date-fns";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -12,6 +11,7 @@ import {
 } from "@/app/(staff)/learners/actions";
 import { CountrySelect } from "@/components/learners/country-select";
 import { Button } from "@/components/ui/button";
+import { AppDateInput } from "@/components/ui/date-input";
 import {
   Drawer,
   DrawerBody,
@@ -31,7 +31,17 @@ import {
 } from "@/components/ui/select";
 import type { LearnerOverview, Plan, Teacher } from "@/lib/data/types";
 import { CEFR_LEVELS, formatCefrLabel } from "@/lib/domain/cefr";
-import { getTodayIsoInParis } from "@/lib/domain/renewal";
+import {
+  computeDiscountBreakdown,
+  getDefaultFirstInstallmentFcfa,
+  type DiscountType,
+} from "@/lib/domain/payment-methods";
+import {
+  addDaysToIso,
+  formatAppDate,
+  getDefaultInstallmentDelayDays,
+  getTodayIsoInParis,
+} from "@/lib/domain/renewal";
 import { LEARNER_STATUSES, LEARNER_STATUS_LABELS } from "@/lib/domain/status";
 import { cn } from "@/lib/utils";
 import {
@@ -51,11 +61,11 @@ function formatFcfa(amount: number): string {
   return `${new Intl.NumberFormat("fr-FR").format(amount)} FCFA`;
 }
 
-function defaultRenewalDate(): string {
-  const today = getTodayIsoInParis();
-  return formatISO(addDays(new Date(`${today}T00:00:00Z`), 30), {
-    representation: "date",
-  });
+function defaultRenewalDate(
+  enrolledIso: string,
+  billingPeriodDays: number = 30
+): string {
+  return addDaysToIso(enrolledIso, billingPeriodDays);
 }
 
 export function LearnerFormDrawer({
@@ -68,8 +78,10 @@ export function LearnerFormDrawer({
   const isEditing = Boolean(learner);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [installmentDueMode, setInstallmentDueMode] = React.useState<
-    "30d" | "custom"
-  >("30d");
+    "plan" | "30d" | "custom"
+  >("plan");
+  const [renewalManuallyEdited, setRenewalManuallyEdited] =
+    React.useState(false);
   const drawerKey = open ? (learner?.id ?? "new") : "closed";
   const [prevDrawerKey, setPrevDrawerKey] = React.useState("closed");
 
@@ -77,13 +89,17 @@ export function LearnerFormDrawer({
     setPrevDrawerKey(drawerKey);
     if (open) {
       setServerError(null);
-      setInstallmentDueMode("30d");
+      setInstallmentDueMode("plan");
+      setRenewalManuallyEdited(false);
     }
   }
 
-  const defaultValues = React.useMemo<LearnerFormValues>(() => {
+  const getInitialValues = React.useCallback((): LearnerFormValues => {
     const firstPlan = plans[0];
-    const enrolled = learner?.enrolledAt ?? getTodayIsoInParis();
+    const firstPlanDays = firstPlan?.billingPeriodDays ?? 30;
+    const today = getTodayIsoInParis();
+    const enrolled = learner?.enrolledAt || today;
+    const halfPlanDays = getDefaultInstallmentDelayDays(firstPlanDays);
     return {
       fullName: learner?.fullName ?? "",
       email: learner?.email ?? "",
@@ -94,15 +110,21 @@ export function LearnerFormDrawer({
       companyName: learner?.companyName ?? "",
       teacherId: learner?.teacherId ?? null,
       enrolledAt: enrolled,
-      renewalDate: learner?.renewalDate ?? defaultRenewalDate(),
+      renewalDate:
+        learner?.renewalDate ?? defaultRenewalDate(enrolled, firstPlanDays),
       paymentMode: "full",
       paidAmountFcfa: firstPlan?.priceAmount ?? 75000,
-      secondPaymentDueDate: formatISO(addDays(parseISO(enrolled), 30), {
-        representation: "date",
-      }),
+      secondPaymentDueDate: addDaysToIso(enrolled, halfPlanDays),
+      discountType: "none",
+      discountValue: 0,
       notes: learner?.notes ?? "",
     };
   }, [learner, plans]);
+
+  const defaultValues = React.useMemo<LearnerFormValues>(
+    () => getInitialValues(),
+    [getInitialValues]
+  );
 
   const {
     register,
@@ -118,46 +140,195 @@ export function LearnerFormDrawer({
 
   React.useEffect(() => {
     if (open) {
-      reset(defaultValues);
+      reset(getInitialValues());
     }
-  }, [open, defaultValues, reset]);
+  }, [open, getInitialValues, reset]);
 
-  const [selectedPlanId, paymentMode, paidAmountFcfa, enrolledAt] = useWatch({
+  const [
+    selectedPlanId,
+    paymentMode,
+    paidAmountFcfa,
+    enrolledAt,
+    renewalDateValue,
+    secondDueValue,
+    discountType,
+    discountValue,
+  ] = useWatch({
     control,
-    name: ["planId", "paymentMode", "paidAmountFcfa", "enrolledAt"],
+    name: [
+      "planId",
+      "paymentMode",
+      "paidAmountFcfa",
+      "enrolledAt",
+      "renewalDate",
+      "secondPaymentDueDate",
+      "discountType",
+      "discountValue",
+    ],
   });
 
   const selectedPlan =
     plans.find((p) => p.id === selectedPlanId) ?? plans[0] ?? null;
   const planPrice = selectedPlan?.priceAmount ?? 0;
+  const planDurationDays = selectedPlan?.billingPeriodDays ?? 30;
+  const halfPlanDays = getDefaultInstallmentDelayDays(planDurationDays);
+  const { discountFcfa, netPriceFcfa } = computeDiscountBreakdown(
+    planPrice,
+    (discountType ?? "none") as DiscountType,
+    Number(discountValue ?? 0)
+  );
   const numericPaid = Number.isFinite(Number(paidAmountFcfa))
     ? Math.max(0, Number(paidAmountFcfa))
     : 0;
-  const remainingBalance = Math.max(0, planPrice - numericPaid);
+  const remainingBalance = Math.max(0, netPriceFcfa - numericPaid);
 
-  const handlePaymentModeChange = (mode: "full" | "installment") => {
-    setValue("paymentMode", mode);
-    if (mode === "installment") {
-      const half = Math.round(planPrice / 2);
-      setValue("paidAmountFcfa", half);
-      const base = enrolledAt || getTodayIsoInParis();
-      setInstallmentDueMode("30d");
-      setValue(
-        "secondPaymentDueDate",
-        formatISO(addDays(parseISO(base), 30), { representation: "date" })
-      );
+  const resolveInstallmentForPlan = (
+    plan: Plan | null | undefined,
+    effectiveNetPrice: number
+  ) => {
+    if (effectiveNetPrice <= 1) return effectiveNetPrice;
+    const baseDefault = getDefaultFirstInstallmentFcfa(plan);
+    return baseDefault < effectiveNetPrice
+      ? baseDefault
+      : Math.round(effectiveNetPrice / 2);
+  };
+
+  const resolveDueDelay = (
+    mode: "plan" | "30d" | "custom",
+    durationDays: number
+  ) =>
+    mode === "30d" ? 30 : getDefaultInstallmentDelayDays(durationDays);
+
+  const handlePlanChange = (
+    nextPlanId: string,
+    fieldOnChange: (val: string) => void
+  ) => {
+    fieldOnChange(nextPlanId);
+    const chosen = plans.find((p) => p.id === nextPlanId);
+    if (!chosen) return;
+
+    const baseEnrolled = enrolledAt || getTodayIsoInParis();
+    setRenewalManuallyEdited(false);
+    setValue("renewalDate", addDaysToIso(baseEnrolled, chosen.billingPeriodDays), {
+      shouldValidate: true,
+    });
+
+    const { netPriceFcfa: nextNet } = computeDiscountBreakdown(
+      chosen.priceAmount,
+      (discountType ?? "none") as DiscountType,
+      Number(discountValue ?? 0)
+    );
+
+    if (paymentMode === "installment") {
+      setValue("paidAmountFcfa", resolveInstallmentForPlan(chosen, nextNet));
+      if (installmentDueMode !== "custom") {
+        setValue(
+          "secondPaymentDueDate",
+          addDaysToIso(
+            baseEnrolled,
+            resolveDueDelay(installmentDueMode, chosen.billingPeriodDays)
+          )
+        );
+      }
     } else {
-      setValue("paidAmountFcfa", planPrice);
+      setValue("paidAmountFcfa", nextNet);
     }
   };
 
-  const handleDueModeChange = (mode: "30d" | "custom") => {
+  const handleDiscountTypeChange = (nextType: DiscountType) => {
+    setValue("discountType", nextType, { shouldValidate: true });
+    const nextVal = nextType === "none" ? 0 : Number(discountValue ?? 0);
+    if (nextType === "none") {
+      setValue("discountValue", 0, { shouldValidate: true });
+    }
+    const { netPriceFcfa: nextNet } = computeDiscountBreakdown(
+      planPrice,
+      nextType,
+      nextVal
+    );
+    if (nextNet === 0 && paymentMode === "installment") {
+      setValue("paymentMode", "full");
+      setValue("paidAmountFcfa", 0);
+      return;
+    }
+    setValue(
+      "paidAmountFcfa",
+      paymentMode === "installment"
+        ? resolveInstallmentForPlan(selectedPlan, nextNet)
+        : nextNet
+    );
+  };
+
+  const handleDiscountValueChange = (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const raw = e.target.value;
+    const parsed = raw === "" ? 0 : Number(raw);
+    const safeVal = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    setValue("discountValue", safeVal, { shouldValidate: true });
+    const { netPriceFcfa: nextNet } = computeDiscountBreakdown(
+      planPrice,
+      (discountType ?? "none") as DiscountType,
+      safeVal
+    );
+    if (nextNet === 0 && paymentMode === "installment") {
+      setValue("paymentMode", "full");
+      setValue("paidAmountFcfa", 0);
+      return;
+    }
+    setValue(
+      "paidAmountFcfa",
+      paymentMode === "installment"
+        ? resolveInstallmentForPlan(selectedPlan, nextNet)
+        : nextNet
+    );
+  };
+
+  const handleEnrolledAtChange = (nextIso: string) => {
+    setValue("enrolledAt", nextIso, { shouldValidate: true });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextIso)) return;
+
+    if (!renewalManuallyEdited && selectedPlan) {
+      setValue(
+        "renewalDate",
+        addDaysToIso(nextIso, selectedPlan.billingPeriodDays),
+        { shouldValidate: true }
+      );
+    }
+
+    if (paymentMode === "installment" && installmentDueMode !== "custom") {
+      setValue(
+        "secondPaymentDueDate",
+        addDaysToIso(nextIso, resolveDueDelay(installmentDueMode, planDurationDays))
+      );
+    }
+  };
+
+  const handlePaymentModeChange = (mode: "full" | "installment") => {
+    setValue("paymentMode", mode);
+    const base = enrolledAt || getTodayIsoInParis();
+    if (mode === "installment") {
+      setValue(
+        "paidAmountFcfa",
+        resolveInstallmentForPlan(selectedPlan, netPriceFcfa)
+      );
+      setInstallmentDueMode("plan");
+      setValue(
+        "secondPaymentDueDate",
+        addDaysToIso(base, getDefaultInstallmentDelayDays(planDurationDays))
+      );
+    } else {
+      setValue("paidAmountFcfa", netPriceFcfa);
+    }
+  };
+
+  const handleDueModeChange = (mode: "plan" | "30d" | "custom") => {
     setInstallmentDueMode(mode);
-    if (mode === "30d") {
+    if (mode !== "custom") {
       const base = enrolledAt || getTodayIsoInParis();
       setValue(
         "secondPaymentDueDate",
-        formatISO(addDays(parseISO(base), 30), { representation: "date" })
+        addDaysToIso(base, resolveDueDelay(mode, planDurationDays))
       );
     }
   };
@@ -167,12 +338,13 @@ export function LearnerFormDrawer({
     if (
       !isEditing &&
       values.paymentMode === "installment" &&
+      netPriceFcfa > 0 &&
       (values.paidAmountFcfa === undefined ||
         values.paidAmountFcfa <= 0 ||
-        values.paidAmountFcfa >= planPrice)
+        values.paidAmountFcfa >= netPriceFcfa)
     ) {
       setServerError(
-        `For 2 installments, initial payment must be between 1 and ${formatFcfa(planPrice - 1)}.`
+        `For 2 installments, initial payment must be between 1 and ${formatFcfa(Math.max(1, netPriceFcfa - 1))}.`
       );
       return;
     }
@@ -349,14 +521,20 @@ export function LearnerFormDrawer({
                   control={control}
                   name="planId"
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
+                    <Select
+                      value={field.value}
+                      onValueChange={(nextId) =>
+                        handlePlanChange(nextId, field.onChange)
+                      }
+                    >
                       <SelectTrigger id="learner-plan">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         {plans.map((plan) => (
                           <SelectItem key={plan.id} value={plan.id}>
-                            {plan.name} — {formatFcfa(plan.priceAmount)}
+                            {plan.name} — {formatFcfa(plan.priceAmount)} (
+                            {plan.billingPeriodDays}d)
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -372,11 +550,17 @@ export function LearnerFormDrawer({
                 >
                   Enrollment / Payment date
                 </label>
-                <Input
-                  id="learner-enrolled-at"
-                  type="date"
-                  aria-invalid={errors.enrolledAt ? "true" : undefined}
-                  {...register("enrolledAt")}
+                <Controller
+                  control={control}
+                  name="enrolledAt"
+                  render={({ field }) => (
+                    <AppDateInput
+                      id="learner-enrolled-at"
+                      value={field.value ?? ""}
+                      onChange={handleEnrolledAtChange}
+                      aria-invalid={errors.enrolledAt ? "true" : undefined}
+                    />
+                  )}
                 />
                 {errors.enrolledAt ? (
                   <p className="mt-1 text-xs text-rose-600">
@@ -388,6 +572,75 @@ export function LearnerFormDrawer({
 
             {!isEditing ? (
               <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="space-y-2 border-b border-slate-200 pb-3">
+                  <span className="block text-xs font-medium text-slate-700">
+                    Discount (optional)
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { key: "none", label: "No discount" },
+                        { key: "fixed", label: "Fixed (FCFA)" },
+                        { key: "percent", label: "Percentage (%)" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => handleDiscountTypeChange(opt.key)}
+                        className={cn(
+                          "h-8 rounded-lg border px-2 text-xs font-medium transition-colors",
+                          (discountType ?? "none") === opt.key
+                            ? "border-brand bg-brand text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {discountType === "fixed" || discountType === "percent" ? (
+                    <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="learner-discount-value"
+                          className="mb-1 block text-[11px] font-medium text-slate-600"
+                        >
+                          {discountType === "fixed"
+                            ? "Reduction amount (FCFA)"
+                            : "Reduction percentage (%)"}
+                        </label>
+                        <Input
+                          id="learner-discount-value"
+                          type="number"
+                          min={0}
+                          max={discountType === "percent" ? 100 : planPrice}
+                          step={discountType === "percent" ? 1 : 500}
+                          value={Number(discountValue ?? 0) || 0}
+                          onChange={handleDiscountValueChange}
+                        />
+                        {errors.discountValue ? (
+                          <p className="mt-1 text-xs text-rose-600">
+                            {errors.discountValue.message}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-col justify-end">
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs">
+                          <p className="text-[11px] text-emerald-800">
+                            Net payable ({discountFcfa > 0 ? `-${formatFcfa(discountFcfa)}` : "0 FCFA"})
+                          </p>
+                          <p className="font-mono font-bold text-emerald-950">
+                            {formatFcfa(netPriceFcfa)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
                 <div>
                   <span className="mb-1.5 block text-xs font-medium text-slate-700">
                     Payment schedule
@@ -397,19 +650,20 @@ export function LearnerFormDrawer({
                       type="button"
                       onClick={() => handlePaymentModeChange("full")}
                       className={cn(
-                        "h-9 rounded-lg border text-xs font-medium transition-colors",
+                        "h-9 rounded-lg border px-2 text-xs font-medium transition-colors",
                         paymentMode === "full"
                           ? "border-brand bg-brand text-white shadow-xs"
                           : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                       )}
                     >
-                      Full payment ({formatFcfa(planPrice)})
+                      Full payment ({formatFcfa(netPriceFcfa)})
                     </button>
                     <button
                       type="button"
+                      disabled={netPriceFcfa <= 1}
                       onClick={() => handlePaymentModeChange("installment")}
                       className={cn(
-                        "h-9 rounded-lg border text-xs font-medium transition-colors",
+                        "h-9 rounded-lg border px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                         paymentMode === "installment"
                           ? "border-brand bg-brand text-white shadow-xs"
                           : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -434,7 +688,7 @@ export function LearnerFormDrawer({
                           id="learner-paid-amount"
                           type="number"
                           min={1}
-                          max={Math.max(1, planPrice - 1)}
+                          max={Math.max(1, netPriceFcfa - 1)}
                           step={500}
                           {...register("paidAmountFcfa")}
                         />
@@ -456,24 +710,43 @@ export function LearnerFormDrawer({
                       <span className="mb-1.5 block text-xs font-medium text-slate-700">
                         Second installment due date
                       </span>
-                      <div className="mb-2 grid grid-cols-2 gap-2">
+                      <div
+                        className={cn(
+                          "mb-2 grid gap-2",
+                          halfPlanDays !== 30 ? "grid-cols-3" : "grid-cols-2"
+                        )}
+                      >
                         <button
                           type="button"
-                          onClick={() => handleDueModeChange("30d")}
+                          onClick={() => handleDueModeChange("plan")}
                           className={cn(
-                            "h-8 rounded-lg border text-xs font-medium transition-colors",
-                            installmentDueMode === "30d"
+                            "h-8 rounded-lg border px-2 text-xs font-medium transition-colors",
+                            installmentDueMode === "plan"
                               ? "border-brand bg-brand text-white"
                               : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                           )}
                         >
-                          After 30 days
+                          Mid-plan ({halfPlanDays}d)
                         </button>
+                        {halfPlanDays !== 30 ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDueModeChange("30d")}
+                            className={cn(
+                              "h-8 rounded-lg border px-2 text-xs font-medium transition-colors",
+                              installmentDueMode === "30d"
+                                ? "border-brand bg-brand text-white"
+                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            )}
+                          >
+                            After 30d
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => handleDueModeChange("custom")}
                           className={cn(
-                            "h-8 rounded-lg border text-xs font-medium transition-colors",
+                            "h-8 rounded-lg border px-2 text-xs font-medium transition-colors",
                             installmentDueMode === "custom"
                               ? "border-brand bg-brand text-white"
                               : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -482,34 +755,71 @@ export function LearnerFormDrawer({
                           Custom date
                         </button>
                       </div>
-                      <Input
-                        id="learner-second-due"
-                        aria-label="Second payment due date"
-                        type="date"
-                        readOnly={installmentDueMode === "30d"}
-                        {...register("secondPaymentDueDate")}
+                      <Controller
+                        control={control}
+                        name="secondPaymentDueDate"
+                        render={({ field }) => (
+                          <AppDateInput
+                            id="learner-second-due"
+                            aria-label="Second payment due date"
+                            readOnly={installmentDueMode !== "custom"}
+                            value={field.value ?? ""}
+                            onChange={(iso) => field.onChange(iso)}
+                          />
+                        )}
                       />
                     </div>
                   </div>
                 ) : null}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                  <span>
+                    Next payment (
+                    {paymentMode === "installment"
+                      ? "2nd installment"
+                      : `Renewal · ${planDurationDays}d`}
+                    ):
+                  </span>
+                  <span className="font-mono font-semibold text-brand">
+                    {formatAppDate(
+                      paymentMode === "installment"
+                        ? secondDueValue
+                        : renewalDateValue
+                    )}
+                  </span>
+                </div>
               </div>
             ) : null}
 
             <div>
-              <label
-                htmlFor="learner-renewal-date"
-                className="mb-1.5 block text-xs font-medium text-slate-700"
-              >
-                Renewal date <span className="text-rose-500">*</span>
-              </label>
-              <Input
-                id="learner-renewal-date"
-                type="date"
-                aria-invalid={errors.renewalDate ? "true" : undefined}
-                aria-describedby={
-                  errors.renewalDate ? "learner-renewal-error" : undefined
-                }
-                {...register("renewalDate")}
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="learner-renewal-date"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Subscription renewal date <span className="text-rose-500">*</span>
+                </label>
+                <span className="font-mono text-[11px] text-slate-400">
+                  Plan cycle: {planDurationDays} days
+                </span>
+              </div>
+              <Controller
+                control={control}
+                name="renewalDate"
+                render={({ field }) => (
+                  <AppDateInput
+                    id="learner-renewal-date"
+                    value={field.value ?? ""}
+                    onChange={(iso) => {
+                      setRenewalManuallyEdited(true);
+                      field.onChange(iso);
+                    }}
+                    aria-invalid={errors.renewalDate ? "true" : undefined}
+                    aria-describedby={
+                      errors.renewalDate ? "learner-renewal-error" : undefined
+                    }
+                  />
+                )}
               />
               {errors.renewalDate ? (
                 <p

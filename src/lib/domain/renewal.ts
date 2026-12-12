@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, parseISO } from "date-fns";
+import { addDays, differenceInCalendarDays, formatISO, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 
 export const REFERENCE_TIMEZONE = "Europe/Paris";
@@ -7,6 +7,49 @@ export type RenewalUrgency = "overdue" | "urgent" | "normal";
 
 export function getTodayIsoInParis(now: Date = new Date()): string {
   return formatInTimeZone(now, REFERENCE_TIMEZONE, "yyyy-MM-dd");
+}
+
+/**
+ * Adds a whole number of calendar days to an ISO YYYY-MM-DD date without timezone drift.
+ */
+export function addDaysToIso(isoDate: string, days: number): string {
+  const clean = isoDate.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+  return formatISO(addDays(new Date(`${clean}T00:00:00Z`), days), {
+    representation: "date",
+  });
+}
+
+/**
+ * Computes default delay (in days) before the 2nd installment due date from plan duration.
+ */
+export function getDefaultInstallmentDelayDays(
+  billingPeriodDays: number
+): number {
+  const clamped = Math.max(2, Math.min(730, Math.round(billingPeriodDays)));
+  return Math.max(1, Math.round(clamped / 2));
+}
+
+/**
+ * Formats an ISO date ("YYYY-MM-DD") or timestamp as "MM - DD - YYYY".
+ */
+export function formatAppDate(value: string | null | undefined): string {
+  if (!value) return "—";
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return value;
+  const [, year, month, day] = match;
+  return `${month} - ${day} - ${year}`;
+}
+
+/**
+ * Converts any embedded YYYY-MM-DD dates in log/event strings into "MM - DD - YYYY".
+ */
+export function formatDatesInText(text: string | null | undefined): string {
+  if (!text) return "";
+  return text.replace(
+    /\b(\d{4})-(\d{2})-(\d{2})\b/g,
+    (_, year: string, month: string, day: string) => `${month} - ${day} - ${year}`
+  );
 }
 
 export function getDaysLeft(

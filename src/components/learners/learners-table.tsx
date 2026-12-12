@@ -28,6 +28,7 @@ import { RowActions } from "@/components/learners/row-actions";
 import { StatusBadge } from "@/components/learners/status-badge";
 import { useUpdateSearchParams } from "@/hooks/use-update-search-params";
 import type { LearnerOverview, PaginatedResult } from "@/lib/data/types";
+import { formatAppDate } from "@/lib/domain/renewal";
 import {
   formatSortParam,
   type LearnerFilters,
@@ -56,7 +57,7 @@ const SORTABLE_COLUMNS: ColumnDef[] = [
   { field: "email", label: "Email" },
   { field: "english_level", label: "English level" },
   { field: "plan", label: "Subscription plan" },
-  { field: "days_left", label: "Renewal" },
+  { field: "days_left", label: "Next Payment" },
   { field: "country_code", label: "Country" },
   { field: "status", label: "Status" },
 ];
@@ -208,7 +209,15 @@ export function LearnersTable({
                       {learner.planName}
                     </TableCell>
                     <TableCell>
-                      <RenewalBadge daysLeft={learner.daysLeft} />
+                      <div className="space-y-1">
+                        <RenewalBadge daysLeft={learner.daysLeft} />
+                        <p className="font-mono text-[11px] text-slate-400">
+                          {formatAppDate(learner.nextPaymentDate)}
+                          {learner.nextPaymentType === "completion"
+                            ? " · 2nd installment"
+                            : ""}
+                        </p>
+                      </div>
                     </TableCell>
                     <TableCell>
                       <CountryCell countryCode={learner.countryCode} />
@@ -276,9 +285,15 @@ export function LearnersTable({
                     </div>
                   </div>
                   <div>
-                    <p className="text-[11px] text-slate-400">Renewal</p>
-                    <div className="mt-0.5">
+                    <p className="text-[11px] text-slate-400">Next Payment</p>
+                    <div className="mt-0.5 space-y-0.5">
                       <RenewalBadge daysLeft={learner.daysLeft} />
+                      <p className="font-mono text-[10px] text-slate-500">
+                        {formatAppDate(learner.nextPaymentDate)}
+                        {learner.nextPaymentType === "completion"
+                          ? " · 2nd inst."
+                          : ""}
+                      </p>
                     </div>
                   </div>
                   <div>

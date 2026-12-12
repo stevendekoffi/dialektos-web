@@ -154,6 +154,8 @@ describe("finance repository and period filtering", () => {
 
     expect(enrolled.pendingCompletionFcfa).toBe(150000);
     expect(enrolled.pendingCompletionDueDate).toBe("2026-04-15");
+    expect(enrolled.nextPaymentType).toBe("completion");
+    expect(enrolled.nextPaymentDate).toBe("2026-04-15");
 
     // March collects only the 100 000 FCFA first installment
     const marchAfter = await financeRepo.getSummary(marchFilters);
@@ -176,6 +178,8 @@ describe("finance repository and period filtering", () => {
       "2026-04-14"
     );
     expect(settled.pendingCompletionFcfa).toBe(0);
+    expect(settled.nextPaymentType).toBe("renewal");
+    expect(settled.nextPaymentDate).toBe("2026-05-15");
 
     const aprilAfterSettled = await financeRepo.getSummary(aprilFilters);
     expect(aprilAfterSettled.dueCompletionsCount).toBe(
@@ -184,5 +188,32 @@ describe("finance repository and period filtering", () => {
     expect(aprilAfterSettled.completionRevenue).toBe(
       aprilBefore.completionRevenue + 150000
     );
+  });
+
+  it("applies fixed and percentage discounts on new enrollments and reflects net values", async () => {
+    const store = createSeedStore(new Date("2026-12-10T12:00:00Z"));
+    const learnerRepo = createMockLearnerRepository(store);
+
+    const percentLearner = await learnerRepo.create({
+      fullName: "Koffi Mensah",
+      email: "koffi.mensah@example.ci",
+      englishLevel: "B1+",
+      planId: "plan-cep", // 250 000 FCFA
+      countryCode: "CI",
+      status: "active",
+      enrolledAt: "2026-12-12",
+      renewalDate: "2027-01-11",
+      discountType: "percent",
+      discountValue: 20, // -50 000 -> 200 000 net
+      paymentMode: "installment",
+      paidAmountFcfa: 120000,
+      secondPaymentDueDate: "2026-12-27",
+    });
+
+    expect(percentLearner.englishLevel).toBe("B1+");
+    expect(percentLearner.pendingCompletionFcfa).toBe(80000);
+    const detail = await learnerRepo.get(percentLearner.id);
+    expect(detail?.subscriptions[0]?.discountFcfa).toBe(50000);
+    expect(detail?.subscriptions[0]?.amountFcfa).toBe(120000);
   });
 });

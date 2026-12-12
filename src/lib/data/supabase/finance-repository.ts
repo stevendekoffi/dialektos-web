@@ -1,7 +1,7 @@
 import { format, parseISO } from "date-fns";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
-import { getDaysLeft } from "@/lib/domain/renewal";
+import { getDaysLeft, getTodayIsoInParis } from "@/lib/domain/renewal";
 import type { FinanceRepository } from "@/lib/data/mock/finance-repository";
 import type {
   FinanceSummary,
@@ -47,6 +47,7 @@ export function createSupabaseFinanceRepository(
       }
 
       const months = new Set<string>();
+      months.add(getTodayIsoInParis().slice(0, 7));
       for (const row of data ?? []) {
         if (row.start_date) months.add(row.start_date.slice(0, 7));
         if (row.renewal_date) months.add(row.renewal_date.slice(0, 7));

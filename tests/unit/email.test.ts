@@ -15,14 +15,26 @@ describe("learner email helpers", () => {
     daysLeft: 3,
   };
 
-  it("builds a personalized payment reminder draft with name, plan, and renewal date", () => {
+  it("builds a personalized payment reminder draft with name, plan, and MM - DD - YYYY date", () => {
     const draft = buildPaymentReminderDraft(sampleLearner);
 
     expect(draft.to).toBe("a.morales@bbva-corp.es");
     expect(draft.subject).toContain("CEP");
     expect(draft.body).toContain("Hello Alejandro,");
-    expect(draft.body).toContain("2026-12-13");
+    expect(draft.body).toContain("12 - 13 - 2026");
     expect(draft.body).toContain("3 days left");
+
+    const completionDraft = buildPaymentReminderDraft({
+      ...sampleLearner,
+      nextPaymentDate: "2027-01-11",
+      nextPaymentType: "completion",
+      pendingCompletionFcfa: 100000,
+      daysLeft: -2,
+    });
+    expect(completionDraft.subject).toContain("Installment");
+    expect(completionDraft.body).toContain("01 - 11 - 2027");
+    expect(completionDraft.body).toContain("100");
+    expect(completionDraft.body).toContain("expired -2 days");
   });
 
   it("builds valid mailto and Gmail compose URLs", () => {

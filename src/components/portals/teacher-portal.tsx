@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { addTeacherNoteAction } from "@/app/(teacher)/teach/actions";
 import type { CefrLevel } from "@/lib/domain/cefr";
+import { formatAppDate } from "@/lib/domain/renewal";
 import type { LearnerStatus } from "@/lib/domain/status";
 
 export interface TeacherPortalLearner {
@@ -185,7 +186,7 @@ export function TeacherPortal({ data }: { data: TeacherPortalData | null }) {
                     {learner.recentNotes.slice(0, 3).map((evt) => (
                       <p key={evt.id}>
                         <span className="font-mono text-[11px] text-slate-400">
-                          {evt.createdAt.slice(0, 10)}
+                          {formatAppDate(evt.createdAt)}
                         </span>{" "}
                         · {evt.toValue}
                       </p>

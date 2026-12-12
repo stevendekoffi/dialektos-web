@@ -23,7 +23,8 @@ import { RecordCompletionDialog } from "@/components/learners/record-completion-
 import { RenewalBadge } from "@/components/learners/renewal-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AppDateInput } from "@/components/ui/date-input";
+import { formatAppDate } from "@/lib/domain/renewal";
 import {
   Select,
   SelectContent,
@@ -108,6 +109,10 @@ export function FinanceWorkspace({
       email: item.learnerEmail,
       planName: item.planName,
       renewalDate: item.renewalDate,
+      nextPaymentDate: item.renewalDate,
+      nextPaymentType: item.itemType,
+      pendingCompletionFcfa:
+        item.itemType === "completion" ? item.amountFcfa : 0,
       daysLeft: item.daysLeft,
     });
     const mailtoUrl = buildMailtoUrl(draft);
@@ -127,7 +132,7 @@ export function FinanceWorkspace({
     <div className="space-y-6">
       <PageHeader
         title="Finance"
-        description="Revenue tracking across enrollments, renewals, installment completions, and overdue unpaid accounts in FCFA."
+        description={`Revenue tracking (${formatAppDate(filters.from)} to ${formatAppDate(filters.to)}) across enrollments, renewals, installment completions, and overdue unpaid accounts in FCFA.`}
       />
 
       {/* Period & Breakdown Filters */}
@@ -175,11 +180,10 @@ export function FinanceWorkspace({
             >
               From date
             </label>
-            <Input
+            <AppDateInput
               id="finance-from"
-              type="date"
               value={filters.from}
-              onChange={(e) => handleDateChange("from", e.target.value)}
+              onChange={(iso) => handleDateChange("from", iso)}
             />
           </div>
 
@@ -190,11 +194,10 @@ export function FinanceWorkspace({
             >
               To date
             </label>
-            <Input
+            <AppDateInput
               id="finance-to"
-              type="date"
               value={filters.to}
-              onChange={(e) => handleDateChange("to", e.target.value)}
+              onChange={(iso) => handleDateChange("to", iso)}
             />
           </div>
 
@@ -442,7 +445,7 @@ export function FinanceWorkspace({
                           {item.learnerName}
                         </Link>
                         <p className="text-[11px] text-slate-500">
-                          {item.planName} • {item.renewalDate}
+                          {item.planName} • {formatAppDate(item.renewalDate)}
                         </p>
                       </td>
                       <td className="px-4 py-2.5">
@@ -552,7 +555,7 @@ export function FinanceWorkspace({
                           {item.itemType === "completion"
                             ? "Completion"
                             : "Renewal"}{" "}
-                          • {item.planName} • Due {item.renewalDate}
+                          • {item.planName} • Due {formatAppDate(item.renewalDate)}
                         </p>
                       </td>
                       <td className="px-4 py-2.5">
@@ -768,7 +771,7 @@ export function FinanceWorkspace({
                 {summary.transactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3 font-mono text-xs text-slate-600">
-                      {tx.date}
+                      {formatAppDate(tx.date)}
                     </td>
                     <td className="px-5 py-3">
                       <Link

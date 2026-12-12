@@ -11,7 +11,7 @@ import type {
   TeacherPaymentMethod,
 } from "@/lib/data/types";
 import type { CefrLevel } from "@/lib/domain/cefr";
-import type { PaymentMethod } from "@/lib/domain/payment-methods";
+import type { DiscountType, PaymentMethod } from "@/lib/domain/payment-methods";
 import type { LearnerStatus, SubscriptionStatus } from "@/lib/domain/status";
 
 export function mapPlanRow(row: Tables<"plans">): Plan {
@@ -29,6 +29,22 @@ export function mapPlanRow(row: Tables<"plans">): Plan {
 }
 
 export function mapOverviewRow(row: Tables<"learners_overview">): LearnerOverview {
+  const renewalDate = (row.renewal_date ?? "").slice(0, 10);
+  const pendingCompletionFcfa = Number(row.pending_completion_fcfa ?? 0);
+  const pendingCompletionDueDate = row.pending_completion_due_date
+    ? row.pending_completion_due_date.slice(0, 10)
+    : null;
+  const nextPaymentType: "completion" | "renewal" =
+    row.next_payment_type === "completion" ||
+    (pendingCompletionFcfa > 0 && pendingCompletionDueDate)
+      ? "completion"
+      : "renewal";
+  const nextPaymentDate =
+    (row.next_payment_date ?? "").slice(0, 10) ||
+    (nextPaymentType === "completion" && pendingCompletionDueDate
+      ? pendingCompletionDueDate
+      : renewalDate);
+
   return {
     id: row.id ?? "",
     profileId: row.profile_id,
@@ -44,12 +60,12 @@ export function mapOverviewRow(row: Tables<"learners_overview">): LearnerOvervie
     planId: row.plan_id ?? "",
     planSlug: row.plan_slug ?? "",
     planName: row.plan_name ?? "",
-    renewalDate: (row.renewal_date ?? "").slice(0, 10),
+    renewalDate,
+    nextPaymentDate,
+    nextPaymentType,
     daysLeft: Number(row.days_left ?? 0),
-    pendingCompletionFcfa: Number(row.pending_completion_fcfa ?? 0),
-    pendingCompletionDueDate: row.pending_completion_due_date
-      ? row.pending_completion_due_date.slice(0, 10)
-      : null,
+    pendingCompletionFcfa,
+    pendingCompletionDueDate,
     enrolledAt: (row.enrolled_at ?? "").slice(0, 10),
     notes: row.notes ?? "",
     createdAt: row.created_at ?? "",
@@ -104,6 +120,10 @@ export function mapSubscriptionRow(
     startDate: row.start_date.slice(0, 10),
     renewalDate: row.renewal_date.slice(0, 10),
     status: row.status as SubscriptionStatus,
+    isCurrent: row.is_current,
+    discountType: (row.discount_type ?? "none") as DiscountType,
+    discountValue: Number(row.discount_value ?? 0),
+    discountFcfa: Number(row.discount_fcfa ?? 0),
     createdAt: row.created_at,
   };
 }

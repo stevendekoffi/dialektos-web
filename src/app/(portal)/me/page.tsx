@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { requireRole } from "@/lib/auth/session";
 import { formatFcfa } from "@/lib/domain/payment-methods";
+import { formatAppDate, formatDatesInText } from "@/lib/domain/renewal";
 
 export const metadata: Metadata = {
   title: "My Learning",
@@ -82,21 +83,28 @@ export default async function LearnerPortalPage() {
           <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
-              Enrolled <span className="font-mono">{learner.enrolled_at}</span>
+              Enrolled{" "}
+              <span className="font-mono">
+                {formatAppDate(learner.enrolled_at)}
+              </span>
             </span>
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
           <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Renewal Schedule
+            Next Payment
           </p>
           <div className="mt-2.5 flex items-center gap-2">
             <RenewalBadge daysLeft={Number(learner.days_left ?? 0)} />
           </div>
           <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
             <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="font-mono">{learner.renewal_date}</span>
+            <span className="font-mono">
+              {formatAppDate(
+                learner.next_payment_date ?? learner.renewal_date
+              )}
+            </span>
           </div>
         </div>
       </div>
@@ -110,7 +118,7 @@ export default async function LearnerPortalPage() {
               {formatFcfa(Number(learner.pending_completion_fcfa))}
             </span>
             {learner.pending_completion_due_date
-              ? ` · Due on ${learner.pending_completion_due_date}`
+              ? ` · Due on ${formatAppDate(learner.pending_completion_due_date)}`
               : ""}
             .
           </p>
@@ -138,14 +146,16 @@ export default async function LearnerPortalPage() {
               >
                 <span className="text-slate-700">
                   {evt.from_value ? (
-                    <span className="text-slate-400">{evt.from_value} → </span>
+                    <span className="text-slate-400">
+                      {formatDatesInText(evt.from_value)} →{" "}
+                    </span>
                   ) : null}
                   <span className="font-medium text-slate-900">
-                    {evt.to_value}
+                    {formatDatesInText(evt.to_value)}
                   </span>
                 </span>
                 <span className="font-mono text-[11px] text-slate-400">
-                  {evt.created_at.slice(0, 10)} · {evt.actor_name}
+                  {formatAppDate(evt.created_at)} · {evt.actor_name}
                 </span>
               </li>
             ))}

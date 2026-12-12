@@ -1,5 +1,5 @@
 import { format, parseISO } from "date-fns";
-import { getDaysLeft } from "@/lib/domain/renewal";
+import { getDaysLeft, getTodayIsoInParis } from "@/lib/domain/renewal";
 import type {
   FinanceSummary,
   FinanceTransaction,
@@ -72,6 +72,7 @@ export function createMockFinanceRepository(
     async listAvailableMonths(): Promise<string[]> {
       const all = collectAllTransactions(store);
       const set = new Set<string>(all.map((tx) => tx.date.slice(0, 7)));
+      set.add(getTodayIsoInParis().slice(0, 7));
       for (const learner of store.learners) {
         set.add(learner.renewalDate.slice(0, 7));
         for (const sub of learner.subscriptions) {

@@ -1,5 +1,6 @@
 import type { LearnerOverview } from "@/lib/data/types";
-import { formatRenewalLabel } from "@/lib/domain/renewal";
+import { formatFcfa } from "@/lib/domain/payment-methods";
+import { formatAppDate, formatRenewalLabel } from "@/lib/domain/renewal";
 
 export interface EmailDraft {
   to: string;
@@ -11,30 +12,63 @@ export function buildPaymentReminderDraft(
   learner: Pick<
     LearnerOverview,
     "fullName" | "email" | "planName" | "renewalDate" | "daysLeft"
-  >
+  > & {
+    nextPaymentDate?: string;
+    nextPaymentType?: "completion" | "renewal";
+    pendingCompletionFcfa?: number;
+  }
 ): EmailDraft {
   const firstName = learner.fullName.trim().split(/\s+/)[0] || learner.fullName;
-  const timingNote =
-    learner.daysLeft < 0
-      ? `expired on ${learner.renewalDate} (${formatRenewalLabel(learner.daysLeft).toLowerCase()})`
-      : learner.daysLeft === 0
-        ? `is due for renewal today (${learner.renewalDate})`
-        : `is scheduled for renewal on ${learner.renewalDate} (${formatRenewalLabel(learner.daysLeft)})`;
+  const isCompletion =
+    learner.nextPaymentType === "completion" ||
+    (learner.pendingCompletionFcfa ?? 0) > 0;
+  const targetDate = formatAppDate(
+    learner.nextPaymentDate ?? learner.renewalDate
+  );
 
-  const subject = `Dialektos — Subscription Renewal Reminder (${learner.planName} Plan)`;
-  const body = [
-    `Hello ${firstName},`,
-    "",
-    `We hope you are enjoying your English coaching sessions with Dialektos.`,
-    "",
-    `This is a friendly reminder that your ${learner.planName} subscription ${timingNote}.`,
-    "",
-    `To ensure uninterrupted access to your weekly calls and coaching track, please confirm your renewal or let us know if your L&D team needs an updated invoice.`,
-    "",
-    `Best regards,`,
-    `Hannah Richter`,
-    `L&D Operations — Dialektos`,
-  ].join("\n");
+  const timingNote = isCompletion
+    ? learner.daysLeft < 0
+      ? `second installment (${formatFcfa(learner.pendingCompletionFcfa ?? 0)}) was due on ${targetDate} (${formatRenewalLabel(learner.daysLeft).toLowerCase()})`
+      : learner.daysLeft === 0
+        ? `second installment (${formatFcfa(learner.pendingCompletionFcfa ?? 0)}) is due today (${targetDate})`
+        : `second installment (${formatFcfa(learner.pendingCompletionFcfa ?? 0)}) is scheduled on ${targetDate} (${formatRenewalLabel(learner.daysLeft)})`
+    : learner.daysLeft < 0
+      ? `expired on ${targetDate} (${formatRenewalLabel(learner.daysLeft).toLowerCase()})`
+      : learner.daysLeft === 0
+        ? `is due for renewal today (${targetDate})`
+        : `is scheduled for renewal on ${targetDate} (${formatRenewalLabel(learner.daysLeft)})`;
+
+  const subject = isCompletion
+    ? `Dialektos — Installment Payment Reminder (${learner.planName} Plan)`
+    : `Dialektos — Subscription Renewal Reminder (${learner.planName} Plan)`;
+
+  const body = isCompletion
+    ? [
+        `Hello ${firstName},`,
+        "",
+        `We hope you are enjoying your English coaching sessions with Dialektos.`,
+        "",
+        `This is a friendly reminder that your ${learner.planName} ${timingNote}.`,
+        "",
+        `To ensure uninterrupted access to your weekly calls and coaching track, please settle the remaining balance or let us know if your L&D team needs an updated invoice.`,
+        "",
+        `Best regards,`,
+        `Dialektos Team`,
+        `L&D Operations — Dialektos`,
+      ].join("\n")
+    : [
+        `Hello ${firstName},`,
+        "",
+        `We hope you are enjoying your English coaching sessions with Dialektos.`,
+        "",
+        `This is a friendly reminder that your ${learner.planName} subscription ${timingNote}.`,
+        "",
+        `To ensure uninterrupted access to your weekly calls and coaching track, please confirm your renewal or let us know if your L&D team needs an updated invoice.`,
+        "",
+        `Best regards,`,
+        `Dialektos Team`,
+        `L&D Operations — Dialektos`,
+      ].join("\n");
 
   return {
     to: learner.email,

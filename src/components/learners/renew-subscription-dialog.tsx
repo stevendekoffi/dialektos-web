@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { addDays, formatISO, parseISO } from "date-fns";
 import { Calendar, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { renewLearnerSubscriptionAction } from "@/app/(staff)/learners/actions";
 import { Button } from "@/components/ui/button";
+import { AppDateInput } from "@/components/ui/date-input";
 import {
   Dialog,
   DialogContent,
@@ -23,10 +23,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { LearnerOverview, Plan } from "@/lib/data/types";
-import { getTodayIsoInParis } from "@/lib/domain/renewal";
+import { getDefaultFirstInstallmentFcfa } from "@/lib/domain/payment-methods";
+import {
+  addDaysToIso,
+  formatAppDate,
+  getDefaultInstallmentDelayDays,
+  getTodayIsoInParis,
+} from "@/lib/domain/renewal";
 import { cn } from "@/lib/utils";
 
-const DURATION_PRESETS = [30, 90, 180] as const;
+const DURATION_PRESETS = [30, 90, 365] as const;
 
 function formatFcfa(amount: number): string {
   return `${new Intl.NumberFormat("fr-FR").format(amount)} FCFA`;
@@ -55,7 +61,9 @@ export function RenewSubscriptionDialog({
     "full"
   );
   const [paidAmount, setPaidAmount] = React.useState<string>("");
-  const [dueMode, setDueMode] = React.useState<"30d" | "custom">("30d");
+  const [dueMode, setDueMode] = React.useState<"plan" | "30d" | "custom">(
+    "plan"
+  );
   const [secondDueDate, setSecondDueDate] = React.useState<string>("");
   const [note, setNote] = React.useState<string>("");
   const [error, setError] = React.useState<string | null>(null);
@@ -73,7 +81,7 @@ export function RenewSubscriptionDialog({
       const today = getTodayIsoInParis();
       setPlanId(initialPlanId);
       setStartDate(today);
-      if (DURATION_PRESETS.includes(initialDays as 30 | 90 | 180)) {
+      if (DURATION_PRESETS.includes(initialDays as 30 | 90 | 365)) {
         setPreset(initialDays);
       } else {
         setPreset("custom");
@@ -81,9 +89,9 @@ export function RenewSubscriptionDialog({
       setCustomDays(String(initialDays));
       setPaymentMode("full");
       setPaidAmount(String(initialPlan?.priceAmount ?? 0));
-      setDueMode("30d");
+      setDueMode("plan");
       setSecondDueDate(
-        formatISO(addDays(parseISO(today), 30), { representation: "date" })
+        addDaysToIso(today, getDefaultInstallmentDelayDays(initialDays))
       );
       setNote("");
       setError(null);
@@ -114,10 +122,21 @@ export function RenewSubscriptionDialog({
         : startDate;
   const previewDate =
     validDays && /^\d{4}-\d{2}-\d{2}$/.test(baseDate)
-      ? formatISO(addDays(new Date(`${baseDate}T00:00:00Z`), validDays), {
-          representation: "date",
-        })
+      ? addDaysToIso(baseDate, validDays)
       : "—";
+
+  const activeDurationDays = validDays ?? selectedPlan?.billingPeriodDays ?? 30;
+  const halfDurationDays = getDefaultInstallmentDelayDays(activeDurationDays);
+
+  const computeDueDate = (
+    baseStart: string,
+    mode: "plan" | "30d" | "custom",
+    durationDays: number
+  ) =>
+    addDaysToIso(
+      baseStart || todayStr,
+      mode === "30d" ? 30 : getDefaultInstallmentDelayDays(durationDays)
+    );
 
   const handlePlanChange = (nextPlanId: string) => {
     setPlanId(nextPlanId);
@@ -125,13 +144,28 @@ export function RenewSubscriptionDialog({
     if (chosen) {
       const days = chosen.billingPeriodDays;
       setPreset(
-        DURATION_PRESETS.includes(days as 30 | 90 | 180) ? days : "custom"
+        DURATION_PRESETS.includes(days as 30 | 90 | 365) ? days : "custom"
       );
       setCustomDays(String(days));
       setPaidAmount(
         paymentMode === "installment"
-          ? String(Math.round(chosen.priceAmount / 2))
+          ? String(getDefaultFirstInstallmentFcfa(chosen))
           : String(chosen.priceAmount)
+      );
+      if (dueMode !== "custom") {
+        setSecondDueDate(computeDueDate(startDate, dueMode, days));
+      }
+    }
+  };
+
+  const handleStartDateChange = (nextStartDate: string) => {
+    setStartDate(nextStartDate);
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(nextStartDate) &&
+      dueMode !== "custom"
+    ) {
+      setSecondDueDate(
+        computeDueDate(nextStartDate, dueMode, activeDurationDays)
       );
     }
   };
@@ -141,6 +175,22 @@ export function RenewSubscriptionDialog({
     setPreset(value);
     if (value !== "custom") {
       setCustomDays(String(value));
+      if (dueMode !== "custom") {
+        setSecondDueDate(computeDueDate(startDate, dueMode, value));
+      }
+    }
+  };
+
+  const handleCustomDaysChange = (val: string) => {
+    setCustomDays(val);
+    const num = Number.parseInt(val, 10);
+    if (
+      Number.isFinite(num) &&
+      num >= 1 &&
+      num <= 730 &&
+      dueMode !== "custom"
+    ) {
+      setSecondDueDate(computeDueDate(startDate, dueMode, num));
     }
   };
 
@@ -148,24 +198,18 @@ export function RenewSubscriptionDialog({
     setError(null);
     setPaymentMode(mode);
     if (mode === "installment") {
-      setPaidAmount(String(Math.round(planPrice / 2)));
-      const base = startDate || todayStr;
-      setDueMode("30d");
-      setSecondDueDate(
-        formatISO(addDays(parseISO(base), 30), { representation: "date" })
-      );
+      setPaidAmount(String(getDefaultFirstInstallmentFcfa(selectedPlan)));
+      setDueMode("plan");
+      setSecondDueDate(computeDueDate(startDate, "plan", activeDurationDays));
     } else {
       setPaidAmount(String(planPrice));
     }
   };
 
-  const handleDueModeChange = (mode: "30d" | "custom") => {
+  const handleDueModeChange = (mode: "plan" | "30d" | "custom") => {
     setDueMode(mode);
-    if (mode === "30d") {
-      const base = startDate || todayStr;
-      setSecondDueDate(
-        formatISO(addDays(parseISO(base), 30), { representation: "date" })
-      );
+    if (mode !== "custom") {
+      setSecondDueDate(computeDueDate(startDate, mode, activeDurationDays));
     }
   };
 
@@ -205,7 +249,7 @@ export function RenewSubscriptionDialog({
       }
 
       toast.success(
-        `Renewed ${learner.fullName} (${result.data.planName}) for ${validDays} days — next renewal ${result.data.renewalDate}`
+        `Renewed ${learner.fullName} (${result.data.planName}) for ${validDays} days — next payment ${formatAppDate(result.data.nextPaymentDate)}`
       );
       onOpenChange(false);
     });
@@ -264,11 +308,10 @@ export function RenewSubscriptionDialog({
             >
               Payment / Start date
             </label>
-            <Input
+            <AppDateInput
               id="renew-start-date"
-              type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={handleStartDateChange}
               required
             />
           </div>
@@ -325,7 +368,7 @@ export function RenewSubscriptionDialog({
                   max={730}
                   step={1}
                   value={customDays}
-                  onChange={(e) => setCustomDays(e.target.value)}
+                  onChange={(e) => handleCustomDaysChange(e.target.value)}
                   placeholder="e.g. 45"
                 />
               </div>
@@ -399,24 +442,43 @@ export function RenewSubscriptionDialog({
                   <span className="mb-1 block text-xs text-slate-600">
                     Second payment due
                   </span>
-                  <div className="mb-1.5 grid grid-cols-2 gap-2">
+                  <div
+                    className={cn(
+                      "mb-1.5 grid gap-2",
+                      halfDurationDays !== 30 ? "grid-cols-3" : "grid-cols-2"
+                    )}
+                  >
                     <button
                       type="button"
-                      onClick={() => handleDueModeChange("30d")}
+                      onClick={() => handleDueModeChange("plan")}
                       className={cn(
-                        "h-7 rounded-md border text-[11px] font-medium",
-                        dueMode === "30d"
+                        "h-7 rounded-md border px-1.5 text-[11px] font-medium",
+                        dueMode === "plan"
                           ? "border-brand bg-brand text-white"
                           : "border-slate-200 bg-white text-slate-700"
                       )}
                     >
-                      After 30 days
+                      Mid-plan ({halfDurationDays}d)
                     </button>
+                    {halfDurationDays !== 30 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDueModeChange("30d")}
+                        className={cn(
+                          "h-7 rounded-md border px-1.5 text-[11px] font-medium",
+                          dueMode === "30d"
+                            ? "border-brand bg-brand text-white"
+                            : "border-slate-200 bg-white text-slate-700"
+                        )}
+                      >
+                        After 30d
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => handleDueModeChange("custom")}
                       className={cn(
-                        "h-7 rounded-md border text-[11px] font-medium",
+                        "h-7 rounded-md border px-1.5 text-[11px] font-medium",
                         dueMode === "custom"
                           ? "border-brand bg-brand text-white"
                           : "border-slate-200 bg-white text-slate-700"
@@ -425,31 +487,46 @@ export function RenewSubscriptionDialog({
                       Custom date
                     </button>
                   </div>
-                  <Input
+                  <AppDateInput
                     aria-label="Second payment due date"
-                    type="date"
-                    readOnly={dueMode === "30d"}
+                    readOnly={dueMode !== "custom"}
                     value={secondDueDate}
-                    onChange={(e) => setSecondDueDate(e.target.value)}
+                    onChange={(iso) => setSecondDueDate(iso)}
                   />
                 </div>
               </div>
             ) : null}
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs">
-            <div className="flex items-center gap-2 text-slate-600">
-              <Calendar
-                className="h-3.5 w-3.5 text-slate-400"
-                aria-hidden="true"
-              />
-              <span>
-                Current: <span className="font-mono">{learner.renewalDate}</span>
-              </span>
+          <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-slate-600">
+                <Calendar
+                  className="h-3.5 w-3.5 text-slate-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  Current renewal:{" "}
+                  <span className="font-mono">
+                    {formatAppDate(learner.renewalDate)}
+                  </span>
+                </span>
+              </div>
+              <div className="font-medium text-slate-900">
+                New renewal:{" "}
+                <span className="font-mono text-brand">
+                  {previewDate === "—" ? "—" : formatAppDate(previewDate)}
+                </span>
+              </div>
             </div>
-            <div className="font-medium text-slate-900">
-              New: <span className="font-mono text-brand">{previewDate}</span>
-            </div>
+            {paymentMode === "installment" ? (
+              <div className="flex items-center justify-between border-t border-slate-200/80 pt-1.5 text-[11px] text-amber-800">
+                <span>Next payment (2nd installment due):</span>
+                <span className="font-mono font-semibold">
+                  {formatAppDate(secondDueDate)}
+                </span>
+              </div>
+            ) : null}
           </div>
 
           <div>

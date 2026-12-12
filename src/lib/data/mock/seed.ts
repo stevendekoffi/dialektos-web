@@ -117,7 +117,7 @@ export const SEED_TEACHERS: Teacher[] = [
     phoneCountryCode: "+44",
     phoneNumber: "7700 900123",
     countryCode: "GB",
-    classesTaught: ["B2", "C1", "C2"],
+    classesTaught: ["B2", "C1"],
     paymentMethods: [
       { method: "Wave", phoneNumber: "+221 77 450 12 88" },
       { method: "Djamo", phoneNumber: "+225 07 48 92 10 34" },
@@ -166,7 +166,7 @@ export const SEED_TEACHERS: Teacher[] = [
     phoneCountryCode: "+221",
     phoneNumber: "77 612 34 90",
     countryCode: "SN",
-    classesTaught: ["B2", "C1", "C2"],
+    classesTaught: ["B2", "C1"],
     paymentMethods: [
       { method: "OM", phoneNumber: "+221 77 612 34 90" },
       { method: "Wave", phoneNumber: "+221 77 612 34 90" },
@@ -198,7 +198,7 @@ export const SEED_TEACHERS: Teacher[] = [
     phoneCountryCode: "+237",
     phoneNumber: "6 77 45 12 98",
     countryCode: "CM",
-    classesTaught: ["B1", "B2", "C1", "C2"],
+    classesTaught: ["B1", "B1+", "B2", "C1"],
     paymentMethods: [
       { method: "OM", phoneNumber: "+237 6 99 12 34 56" },
       { method: "MoMo", phoneNumber: "+237 6 77 45 12 98" },
@@ -318,7 +318,7 @@ const LEARNER_SEED_DATA: LearnerSeedTuple[] = [
     id: "lrn-07",
     fullName: "Katharina Bauer",
     email: "k.bauer@siemens-energy.de",
-    englishLevel: "C2",
+    englishLevel: "C1",
     planId: "plan-cep",
     daysOffset: 22,
     countryCode: "DE",
@@ -540,7 +540,7 @@ const LEARNER_SEED_DATA: LearnerSeedTuple[] = [
     id: "lrn-24",
     fullName: "Sofia Lindholm",
     email: "s.lindholm@siemens-energy.de",
-    englishLevel: "C2",
+    englishLevel: "C1",
     planId: "plan-cep",
     daysOffset: 25,
     countryCode: "SE",
@@ -892,6 +892,13 @@ export function createSeedStore(referenceDate: Date = new Date()): MockStore {
       });
     }
 
+    const nextPaymentType: "completion" | "renewal" =
+      remainingInstallment > 0 && installmentDueDate ? "completion" : "renewal";
+    const nextPaymentDate =
+      nextPaymentType === "completion" && installmentDueDate
+        ? installmentDueDate
+        : renewalDate;
+
     return {
       id: item.id,
       profileId: null,
@@ -908,6 +915,8 @@ export function createSeedStore(referenceDate: Date = new Date()): MockStore {
       planSlug: plan.slug,
       planName: plan.name,
       renewalDate,
+      nextPaymentDate,
+      nextPaymentType,
       daysLeft: item.daysOffset,
       pendingCompletionFcfa: remainingInstallment,
       pendingCompletionDueDate: installmentDueDate,

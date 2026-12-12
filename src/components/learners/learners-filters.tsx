@@ -207,7 +207,7 @@ export function LearnersFilters({
             htmlFor="filter-renewal"
             className="mb-1.5 block text-xs font-medium text-slate-600"
           >
-            Renewal
+            Next payment
           </label>
           <Select
             value={filters.renewal ?? "all"}
@@ -216,10 +216,10 @@ export function LearnersFilters({
             }
           >
             <SelectTrigger id="filter-renewal">
-              <SelectValue placeholder="All renewals" />
+              <SelectValue placeholder="All payments" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All renewals</SelectItem>
+              <SelectItem value="all">All payments</SelectItem>
               <SelectItem value="urgent">Expiring (0–7 days)</SelectItem>
               <SelectItem value="expired">Expired (&lt; 0 days)</SelectItem>
               <SelectItem value="normal">On track (&gt; 7 days)</SelectItem>

@@ -1,5 +1,5 @@
 import type { CefrLevel } from "@/lib/domain/cefr";
-import type { PaymentMethod } from "@/lib/domain/payment-methods";
+import type { DiscountType, PaymentMethod } from "@/lib/domain/payment-methods";
 import type { LearnerStatus, SubscriptionStatus } from "@/lib/domain/status";
 import type { LearnerFilters } from "@/lib/validation/filters";
 import type { TeacherFilters, TeacherStatus } from "@/lib/validation/teacher";
@@ -62,6 +62,10 @@ export interface Subscription {
   startDate: string;
   renewalDate: string;
   status: SubscriptionStatus;
+  isCurrent?: boolean;
+  discountType?: DiscountType;
+  discountValue?: number;
+  discountFcfa?: number;
   createdAt: string;
 }
 
@@ -98,6 +102,8 @@ export interface LearnerOverview {
   planSlug: string;
   planName: string;
   renewalDate: string;
+  nextPaymentDate: string;
+  nextPaymentType: "completion" | "renewal";
   daysLeft: number;
   pendingCompletionFcfa: number;
   pendingCompletionDueDate: string | null;
@@ -143,6 +149,8 @@ export interface CreateLearnerInput {
   paymentMode?: PaymentMode;
   paidAmountFcfa?: number;
   secondPaymentDueDate?: string | null;
+  discountType?: DiscountType;
+  discountValue?: number;
   notes?: string;
 }
 

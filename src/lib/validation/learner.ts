@@ -57,7 +57,22 @@ export const learnerFormSchema = z.object({
     .regex(isoDateRegex, "Second payment due date must use YYYY-MM-DD format.")
     .optional()
     .nullable(),
+  discountType: z.enum(["none", "fixed", "percent"]).optional().default("none"),
+  discountValue: z.coerce
+    .number()
+    .min(0, "Discount cannot be negative.")
+    .max(50000000, "Discount exceeds maximum allowed.")
+    .optional()
+    .default(0),
   notes: z.string().trim().max(2000).optional().default(""),
+}).superRefine((data, ctx) => {
+  if (data.discountType === "percent" && (data.discountValue ?? 0) > 100) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["discountValue"],
+      message: "Percentage discount cannot exceed 100%.",
+    });
+  }
 });
 
 export type LearnerFormValues = z.infer<typeof learnerFormSchema>;

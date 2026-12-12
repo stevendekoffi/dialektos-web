@@ -2,7 +2,11 @@ import ExcelJS from "exceljs";
 import type { LearnerOverview } from "@/lib/data/types";
 import { formatCefrLabel } from "@/lib/domain/cefr";
 import { getCountryName } from "@/lib/domain/countries";
-import { formatRenewalLabel, getTodayIsoInParis } from "@/lib/domain/renewal";
+import {
+  formatAppDate,
+  formatRenewalLabel,
+  getTodayIsoInParis,
+} from "@/lib/domain/renewal";
 import { LEARNER_STATUS_LABELS } from "@/lib/domain/status";
 
 const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
@@ -32,12 +36,14 @@ export async function buildLearnersExcelBuffer(
     { header: "Company", key: "companyName", width: 22 },
     { header: "English Level", key: "englishLevel", width: 18 },
     { header: "Subscription Plan", key: "planName", width: 18 },
-    { header: "Renewal Date", key: "renewalDate", width: 15 },
-    { header: "Renewal Status", key: "renewalLabel", width: 18 },
+    { header: "Next Payment Date", key: "nextPaymentDate", width: 17 },
+    { header: "Payment Type", key: "nextPaymentType", width: 16 },
+    { header: "Payment Status", key: "renewalLabel", width: 18 },
+    { header: "Cycle Renewal Date", key: "renewalDate", width: 17 },
     { header: "Country", key: "country", width: 18 },
     { header: "Status", key: "status", width: 12 },
     { header: "Teacher", key: "teacherName", width: 20 },
-    { header: "Enrolled At", key: "enrolledAt", width: 14 },
+    { header: "Enrolled At", key: "enrolledAt", width: 16 },
     { header: "Notes", key: "notes", width: 36 },
   ];
 
@@ -58,12 +64,15 @@ export async function buildLearnersExcelBuffer(
       companyName: sanitizeExcelCell(row.companyName ?? ""),
       englishLevel: formatCefrLabel(row.englishLevel),
       planName: sanitizeExcelCell(row.planName),
-      renewalDate: row.renewalDate,
+      nextPaymentDate: formatAppDate(row.nextPaymentDate),
+      nextPaymentType:
+        row.nextPaymentType === "completion" ? "2nd Installment" : "Renewal",
       renewalLabel: formatRenewalLabel(row.daysLeft),
+      renewalDate: formatAppDate(row.renewalDate),
       country: `${getCountryName(row.countryCode)} (${row.countryCode})`,
       status: LEARNER_STATUS_LABELS[row.status],
       teacherName: sanitizeExcelCell(row.teacherName ?? ""),
-      enrolledAt: row.enrolledAt,
+      enrolledAt: formatAppDate(row.enrolledAt),
       notes: sanitizeExcelCell(row.notes),
     });
   }

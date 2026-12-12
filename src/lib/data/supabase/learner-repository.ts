@@ -287,6 +287,8 @@ export function createSupabaseLearnerRepository(
         p_second_payment_due_date: input.secondPaymentDueDate?.trim() || undefined,
         p_notes: input.notes ?? "",
         p_actor_name: actorName,
+        p_discount_type: input.discountType ?? "none",
+        p_discount_value: input.discountValue ?? 0,
       });
 
       if (error || !learnerId) {

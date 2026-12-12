@@ -5,6 +5,7 @@ import { STAFF_ROLES } from "@/lib/auth/paths";
 import { requireStaffAction } from "@/lib/auth/session";
 import { getLearnerRepository } from "@/lib/data";
 import type { LearnerOverview } from "@/lib/data/types";
+import { computeDiscountBreakdown } from "@/lib/domain/payment-methods";
 import { assertValidRecordId } from "@/lib/validation/id";
 import {
   learnerFormSchema,
@@ -45,11 +46,18 @@ export async function createLearnerAction(
     ) {
       const plans = await repo.listPlans();
       const targetPlan = plans.find((p) => p.id === parsed.data.planId);
-      if (targetPlan && parsed.data.paidAmountFcfa > targetPlan.priceAmount) {
-        return {
-          ok: false,
-          error: "Paid amount cannot exceed the selected plan price.",
-        };
+      if (targetPlan) {
+        const { netPriceFcfa } = computeDiscountBreakdown(
+          targetPlan.priceAmount,
+          parsed.data.discountType,
+          parsed.data.discountValue
+        );
+        if (parsed.data.paidAmountFcfa > netPriceFcfa) {
+          return {
+            ok: false,
+            error: "Paid amount cannot exceed the discounted plan price.",
+          };
+        }
       }
     }
 

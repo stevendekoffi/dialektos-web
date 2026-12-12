@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { LearnerDetail, Plan, Teacher } from "@/lib/data/types";
+import { formatAppDate, formatDatesInText } from "@/lib/domain/renewal";
 import {
   buildGmailComposeUrl,
   buildMailtoUrl,
@@ -192,7 +193,7 @@ export function LearnerDetailView({
                     <p className="mt-0.5 text-amber-800">
                       Due date:{" "}
                       <span className="font-mono">
-                        {learner.pendingCompletionDueDate}
+                        {formatAppDate(learner.pendingCompletionDueDate)}
                       </span>
                     </p>
                   ) : null}
@@ -219,9 +220,14 @@ export function LearnerDetailView({
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Next renewal</p>
+                <p className="text-xs text-slate-500">Next payment</p>
                 <p className="mt-1 font-mono text-sm text-slate-800">
-                  {learner.renewalDate}
+                  {formatAppDate(learner.nextPaymentDate)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {learner.nextPaymentType === "completion"
+                    ? `2nd installment (Renewal: ${formatAppDate(learner.renewalDate)})`
+                    : "Subscription renewal"}
                 </p>
               </div>
               <div>
@@ -240,10 +246,16 @@ export function LearnerDetailView({
                       Plan
                     </th>
                     <th scope="col" className="pb-2 font-medium">
+                      Type
+                    </th>
+                    <th scope="col" className="pb-2 font-medium">
                       Period start
                     </th>
                     <th scope="col" className="pb-2 font-medium">
                       Renewal date
+                    </th>
+                    <th scope="col" className="pb-2 font-medium">
+                      Paid
                     </th>
                     <th scope="col" className="pb-2 font-medium">
                       Status
@@ -251,32 +263,63 @@ export function LearnerDetailView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {learner.subscriptions.map((sub) => (
-                    <tr key={sub.id}>
-                      <td className="py-2.5 font-medium text-slate-800">
-                        {sub.planName}
-                      </td>
-                      <td className="py-2.5 font-mono text-slate-600">
-                        {sub.startDate}
-                      </td>
-                      <td className="py-2.5 font-mono text-slate-600">
-                        {sub.renewalDate}
-                      </td>
-                      <td className="py-2.5">
-                        <Badge
-                          variant={
-                            sub.status === "active"
-                              ? "success"
-                              : sub.status === "paused"
-                                ? "warning"
-                                : "danger"
-                          }
-                        >
-                          {sub.status}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
+                  {learner.subscriptions.map((sub, idx) => {
+                    const isRowCurrent = sub.isCurrent ?? idx === 0;
+                    const kindLabel =
+                      sub.kind === "completion"
+                        ? "2nd Installment"
+                        : sub.kind === "renewal"
+                          ? "Renewal"
+                          : "Enrollment";
+                    return (
+                      <tr key={sub.id}>
+                        <td className="py-2.5 font-medium text-slate-800">
+                          <div>{sub.planName}</div>
+                          {(sub.discountFcfa ?? 0) > 0 ? (
+                            <p className="text-[11px] font-normal text-emerald-700">
+                              Discount: -
+                              {new Intl.NumberFormat("fr-FR").format(
+                                sub.discountFcfa ?? 0
+                              )}{" "}
+                              FCFA
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="py-2.5 text-slate-600">{kindLabel}</td>
+                        <td className="py-2.5 font-mono text-slate-600">
+                          {formatAppDate(sub.startDate)}
+                        </td>
+                        <td className="py-2.5 font-mono text-slate-600">
+                          {formatAppDate(sub.renewalDate)}
+                        </td>
+                        <td className="py-2.5 font-mono text-slate-700">
+                          {new Intl.NumberFormat("fr-FR").format(
+                            sub.amountFcfa
+                          )}{" "}
+                          FCFA
+                        </td>
+                        <td className="py-2.5">
+                          <Badge
+                            variant={
+                              !isRowCurrent
+                                ? "neutral"
+                                : sub.status === "active"
+                                  ? "success"
+                                  : sub.status === "paused"
+                                    ? "warning"
+                                    : "danger"
+                            }
+                          >
+                            {isRowCurrent
+                              ? sub.status
+                              : sub.isSettled
+                                ? "settled"
+                                : "history"}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -303,8 +346,8 @@ export function LearnerDetailView({
                       </p>
                       <p className="mt-0.5 text-sm text-slate-600">
                         {event.fromValue
-                          ? `${event.fromValue} → ${event.toValue ?? ""}`
-                          : event.toValue}
+                          ? `${formatDatesInText(event.fromValue)} → ${formatDatesInText(event.toValue)}`
+                          : formatDatesInText(event.toValue)}
                       </p>
                       <p className="mt-1 text-xs text-slate-400">
                         By {event.actorName}
@@ -314,7 +357,7 @@ export function LearnerDetailView({
                       dateTime={event.createdAt}
                       className="shrink-0 font-mono text-xs text-slate-400"
                     >
-                      {event.createdAt.slice(0, 10)}
+                      {formatAppDate(event.createdAt)}
                     </time>
                   </li>
                 ))}
@@ -350,7 +393,7 @@ export function LearnerDetailView({
                   Enrolled
                 </dt>
                 <dd className="font-mono text-xs text-slate-700">
-                  {learner.enrolledAt}
+                  {formatAppDate(learner.enrolledAt)}
                 </dd>
               </div>
             </dl>
