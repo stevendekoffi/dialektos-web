@@ -5,21 +5,54 @@ import { Calendar } from "lucide-react";
 import { formatAppDate } from "@/lib/domain/renewal";
 import { cn } from "@/lib/utils";
 
-function parseUserDateToIso(raw: string): string | null {
+const MONTH_NAME_MAP: Record<string, number> = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
+
+export function parseUserDateToIso(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  // Accept ISO YYYY-MM-DD directly
   let yearNum: number;
   let monthNum: number;
   let dayNum: number;
 
+  const namedMatch = trimmed.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);
   const isoMatch = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
   const mdyMatch = trimmed.match(
     /^(\d{1,2})\s*[-/]\s*(\d{1,2})\s*[-/]\s*(\d{4})$/
   );
 
-  if (isoMatch) {
+  if (namedMatch) {
+    const mapped = MONTH_NAME_MAP[namedMatch[1].toLowerCase()];
+    if (!mapped) return null;
+    monthNum = mapped;
+    dayNum = Number(namedMatch[2]);
+    yearNum = Number(namedMatch[3]);
+  } else if (isoMatch) {
     yearNum = Number(isoMatch[1]);
     monthNum = Number(isoMatch[2]);
     dayNum = Number(isoMatch[3]);
@@ -133,14 +166,13 @@ export function AppDateInput({
         id={id}
         name={name}
         type="text"
-        inputMode="numeric"
         value={draft}
         onChange={handleTextChange}
         onBlur={handleBlur}
         readOnly={readOnly}
         disabled={disabled}
         required={required}
-        placeholder="MM - DD - YYYY"
+        placeholder="Dec 05, 2026"
         aria-label={ariaLabel}
         aria-invalid={ariaInvalid}
         aria-describedby={ariaDescribedBy}

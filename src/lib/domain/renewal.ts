@@ -30,25 +30,48 @@ export function getDefaultInstallmentDelayDays(
   return Math.max(1, Math.round(clamped / 2));
 }
 
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatParts(year: string, month: string, day: string): string | null {
+  const monthIdx = Number(month) - 1;
+  const label = SHORT_MONTHS[monthIdx];
+  if (!label) return null;
+  return `${label} ${day}, ${year}`;
+}
+
 /**
- * Formats an ISO date ("YYYY-MM-DD") or timestamp as "MM - DD - YYYY".
+ * Formats an ISO date ("YYYY-MM-DD") or timestamp as "MMM DD, YYYY" (e.g. "Dec 05, 2026").
  */
 export function formatAppDate(value: string | null | undefined): string {
   if (!value) return "—";
   const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return value;
   const [, year, month, day] = match;
-  return `${month} - ${day} - ${year}`;
+  return formatParts(year, month, day) ?? value;
 }
 
 /**
- * Converts any embedded YYYY-MM-DD dates in log/event strings into "MM - DD - YYYY".
+ * Converts any embedded YYYY-MM-DD dates in log/event strings into "MMM DD, YYYY".
  */
 export function formatDatesInText(text: string | null | undefined): string {
   if (!text) return "";
   return text.replace(
     /\b(\d{4})-(\d{2})-(\d{2})\b/g,
-    (_, year: string, month: string, day: string) => `${month} - ${day} - ${year}`
+    (full, year: string, month: string, day: string) =>
+      formatParts(year, month, day) ?? full
   );
 }
 

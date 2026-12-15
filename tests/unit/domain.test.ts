@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildLevelProgression,
-  CEFR_LEVELS,
-  formatCefrLabel,
-} from "@/lib/domain/cefr";
+import { CEFR_LEVELS, buildLevelProgression, formatCefrLabel } from "@/lib/domain/cefr";
+import { parseUserDateToIso } from "@/components/ui/date-input";
 import {
   computeDiscountBreakdown,
   getDefaultFirstInstallmentFcfa,
@@ -133,13 +130,19 @@ describe("cefr domain logic", () => {
 });
 
 describe("app date formatting and installment defaults", () => {
-  it("formats dates consistently as MM - DD - YYYY", () => {
-    expect(formatAppDate("2026-12-08")).toBe("12 - 08 - 2026");
-    expect(formatAppDate("2026-03-18T09:00:00.000Z")).toBe("03 - 18 - 2026");
+  it("formats dates consistently as MMM DD, YYYY", () => {
+    expect(formatAppDate("2026-12-05")).toBe("Dec 05, 2026");
+    expect(formatAppDate("2026-03-18T09:00:00.000Z")).toBe("Mar 18, 2026");
     expect(formatAppDate(null)).toBe("—");
     expect(
       formatDatesInText("2027-01-12 (+90 days — renewed from 2026-10-14)")
-    ).toBe("01 - 12 - 2027 (+90 days — renewed from 10 - 14 - 2026)");
+    ).toBe("Jan 12, 2027 (+90 days — renewed from Oct 14, 2026)");
+
+    expect(parseUserDateToIso("Dec 05, 2026")).toBe("2026-12-05");
+    expect(parseUserDateToIso("dec 5 2026")).toBe("2026-12-05");
+    expect(parseUserDateToIso("12 - 05 - 2026")).toBe("2026-12-05");
+    expect(parseUserDateToIso("2026-12-05")).toBe("2026-12-05");
+    expect(parseUserDateToIso("Feb 30, 2026")).toBeNull();
   });
 
   it("computes cycle dates and plan installment defaults", () => {
