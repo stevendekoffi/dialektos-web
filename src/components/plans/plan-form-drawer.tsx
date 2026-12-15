@@ -165,7 +165,7 @@ export function PlanFormDrawer({
                   id="plan-price"
                   type="number"
                   min={0}
-                  step={500}
+                  step={1}
                   {...register("priceAmount")}
                 />
                 {errors.priceAmount ? (

@@ -6,6 +6,8 @@ export const ALL_PERMISSIONS = [
   "learners:export",
   "teachers:read",
   "teachers:write",
+  "operations:read",
+  "operations:write",
   "plans:read",
   "plans:write",
   "finance:read",
@@ -20,6 +22,8 @@ export const DEFAULT_OPS_PERMISSIONS: readonly AppPermission[] = [
   "learners:export",
   "teachers:read",
   "teachers:write",
+  "operations:read",
+  "operations:write",
   "plans:read",
   "dashboard:read",
 ];
@@ -60,6 +64,18 @@ export const PERMISSION_CATALOG: readonly PermissionMeta[] = [
     key: "teachers:write",
     label: "Teachers (Manage)",
     description: "Add, edit teachers, classes, and payout numbers.",
+    category: "Operations",
+  },
+  {
+    key: "operations:read",
+    label: "Operations / Actions Report (View)",
+    description: "View logged calls, workouts, week-end activities, and unit tests.",
+    category: "Operations",
+  },
+  {
+    key: "operations:write",
+    label: "Operations / Actions Report (Manage)",
+    description: "Log, edit, and delete learner activity reports and scores.",
     category: "Operations",
   },
   {
@@ -121,6 +137,10 @@ export function getRequiredPermissionForStaffPath(
   pathname: string
 ): AppPermission | null {
   if (pathname === "/api/learners/export") return "learners:export";
+  if (pathname === "/api/operations/export") return "operations:read";
+  if (pathname === "/operations" || pathname.startsWith("/operations/")) {
+    return "operations:read";
+  }
   if (pathname === "/learners" || pathname.startsWith("/learners/")) {
     return "learners:read";
   }
@@ -151,6 +171,7 @@ export function getFirstAllowedStaffPath(
   const candidates: Array<{ href: string; perm: AppPermission }> = [
     { href: "/learners", perm: "learners:read" },
     { href: "/teachers", perm: "teachers:read" },
+    { href: "/operations", perm: "operations:read" },
     { href: "/plans", perm: "plans:read" },
     { href: "/dashboard", perm: "dashboard:read" },
     { href: "/finance", perm: "finance:read" },

@@ -124,6 +124,8 @@ export function mapSubscriptionRow(
     discountType: (row.discount_type ?? "none") as DiscountType,
     discountValue: Number(row.discount_value ?? 0),
     discountFcfa: Number(row.discount_fcfa ?? 0),
+    cefrLevel: (row.cefr_level ?? null) as CefrLevel | null,
+    note: row.note ?? "",
     createdAt: row.created_at,
   };
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CEFR_LEVELS, formatCefrLabel } from "@/lib/domain/cefr";
+import {
+  buildLevelProgression,
+  CEFR_LEVELS,
+  formatCefrLabel,
+} from "@/lib/domain/cefr";
 import {
   computeDiscountBreakdown,
   getDefaultFirstInstallmentFcfa,
@@ -66,6 +70,65 @@ describe("cefr domain logic", () => {
       discountFcfa: 21000,
       netPriceFcfa: 189000,
     });
+  });
+
+  it("builds chronological CEFR level progression trail cleanly", () => {
+    expect(buildLevelProgression("B1", [])).toEqual(["B1"]);
+
+    expect(
+      buildLevelProgression("B2", [
+        {
+          type: "level_change",
+          fromValue: "B1+",
+          toValue: "B2",
+          createdAt: "2026-11-01T10:00:00Z",
+        },
+        {
+          type: "note",
+          fromValue: null,
+          toValue: "Renewed",
+          createdAt: "2026-11-01T10:05:00Z",
+        },
+        {
+          type: "level_change",
+          fromValue: "B1",
+          toValue: "B1+",
+          createdAt: "2026-08-01T10:00:00Z",
+        },
+      ])
+    ).toEqual(["B1", "B1+", "B2"]);
+
+    // Backfilling middle subscription CEFR level (Ariane Honfozo scenario)
+    expect(
+      buildLevelProgression(
+        "B2",
+        [
+          {
+            type: "level_change",
+            fromValue: "B1",
+            toValue: "B2",
+            createdAt: "2026-12-10T10:00:00Z",
+          },
+        ],
+        [
+          {
+            startDate: "2026-03-23",
+            cefrLevel: null,
+            createdAt: "2026-03-23T10:00:00Z",
+          },
+          {
+            startDate: "2026-06-26",
+            cefrLevel: "B1+",
+            createdAt: "2026-06-26T10:00:00Z",
+          },
+          {
+            startDate: "2026-12-10",
+            cefrLevel: null,
+            createdAt: "2026-12-10T10:00:00Z",
+          },
+        ]
+      )
+    ).toEqual(["B1", "B1+", "B2"]);
   });
 });
 

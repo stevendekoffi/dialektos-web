@@ -23,7 +23,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { LearnerOverview, Plan } from "@/lib/data/types";
-import { getDefaultFirstInstallmentFcfa } from "@/lib/domain/payment-methods";
+import { CEFR_LEVELS, formatCefrLabel, type CefrLevel } from "@/lib/domain/cefr";
+import {
+  computeDiscountBreakdown,
+  getDefaultFirstInstallmentFcfa,
+  type DiscountType,
+} from "@/lib/domain/payment-methods";
 import {
   addDaysToIso,
   formatAppDate,
@@ -52,11 +57,14 @@ export function RenewSubscriptionDialog({
   plans,
 }: RenewSubscriptionDialogProps) {
   const [planId, setPlanId] = React.useState<string>("");
+  const [englishLevel, setEnglishLevel] = React.useState<CefrLevel>("B1");
   const [startDate, setStartDate] = React.useState<string>(() =>
     getTodayIsoInParis()
   );
   const [preset, setPreset] = React.useState<number | "custom">(30);
   const [customDays, setCustomDays] = React.useState<string>("30");
+  const [discountType, setDiscountType] = React.useState<DiscountType>("none");
+  const [discountValue, setDiscountValue] = React.useState<string>("0");
   const [paymentMode, setPaymentMode] = React.useState<"full" | "installment">(
     "full"
   );
@@ -80,6 +88,7 @@ export function RenewSubscriptionDialog({
       const initialDays = initialPlan?.billingPeriodDays ?? 30;
       const today = getTodayIsoInParis();
       setPlanId(initialPlanId);
+      setEnglishLevel(learner.englishLevel);
       setStartDate(today);
       if (DURATION_PRESETS.includes(initialDays as 30 | 90 | 365)) {
         setPreset(initialDays);
@@ -87,6 +96,8 @@ export function RenewSubscriptionDialog({
         setPreset("custom");
       }
       setCustomDays(String(initialDays));
+      setDiscountType("none");
+      setDiscountValue("0");
       setPaymentMode("full");
       setPaidAmount(String(initialPlan?.priceAmount ?? 0));
       setDueMode("plan");
@@ -102,9 +113,15 @@ export function RenewSubscriptionDialog({
 
   const selectedPlan = plans.find((p) => p.id === planId) ?? plans[0];
   const planPrice = selectedPlan?.priceAmount ?? 0;
+  const parsedDiscount = Number.parseFloat(discountValue) || 0;
+  const { discountFcfa, netPriceFcfa } = computeDiscountBreakdown(
+    planPrice,
+    discountType,
+    parsedDiscount
+  );
   const parsedPaid = Number.parseInt(paidAmount, 10);
   const validPaid = Number.isFinite(parsedPaid) ? Math.max(0, parsedPaid) : 0;
-  const remainingBalance = Math.max(0, planPrice - validPaid);
+  const remainingBalance = Math.max(0, netPriceFcfa - validPaid);
 
   const parsedDays =
     preset === "custom" ? Number.parseInt(customDays, 10) : preset;
@@ -147,10 +164,20 @@ export function RenewSubscriptionDialog({
         DURATION_PRESETS.includes(days as 30 | 90 | 365) ? days : "custom"
       );
       setCustomDays(String(days));
+      const { netPriceFcfa: nextNet } = computeDiscountBreakdown(
+        chosen.priceAmount,
+        discountType,
+        parsedDiscount
+      );
       setPaidAmount(
         paymentMode === "installment"
-          ? String(getDefaultFirstInstallmentFcfa(chosen))
-          : String(chosen.priceAmount)
+          ? String(
+              getDefaultFirstInstallmentFcfa({
+                ...chosen,
+                priceAmount: nextNet,
+              })
+            )
+          : String(nextNet)
       );
       if (dueMode !== "custom") {
         setSecondDueDate(computeDueDate(startDate, dueMode, days));
@@ -194,15 +221,52 @@ export function RenewSubscriptionDialog({
     }
   };
 
+  const syncInstallmentWithDiscount = (
+    nextDiscountType: DiscountType,
+    nextDiscountValue: number
+  ) => {
+    const { netPriceFcfa: nextNet } = computeDiscountBreakdown(
+      planPrice,
+      nextDiscountType,
+      nextDiscountValue
+    );
+    if (paymentMode === "installment") {
+      if (nextNet <= 1) {
+        setPaymentMode("full");
+        setPaidAmount(String(nextNet));
+      } else {
+        setPaidAmount(
+          String(
+            getDefaultFirstInstallmentFcfa(
+              selectedPlan
+                ? { ...selectedPlan, priceAmount: nextNet }
+                : undefined
+            )
+          )
+        );
+      }
+    } else {
+      setPaidAmount(String(nextNet));
+    }
+  };
+
   const handlePaymentModeChange = (mode: "full" | "installment") => {
     setError(null);
     setPaymentMode(mode);
     if (mode === "installment") {
-      setPaidAmount(String(getDefaultFirstInstallmentFcfa(selectedPlan)));
+      setPaidAmount(
+        String(
+          getDefaultFirstInstallmentFcfa(
+            selectedPlan
+              ? { ...selectedPlan, priceAmount: netPriceFcfa }
+              : undefined
+          )
+        )
+      );
       setDueMode("plan");
       setSecondDueDate(computeDueDate(startDate, "plan", activeDurationDays));
     } else {
-      setPaidAmount(String(planPrice));
+      setPaidAmount(String(netPriceFcfa));
     }
   };
 
@@ -219,12 +283,17 @@ export function RenewSubscriptionDialog({
       setError("Please enter a valid number of days between 1 and 730.");
       return;
     }
+    if (discountType === "percent" && parsedDiscount > 100) {
+      setError("Percentage discount cannot exceed 100%.");
+      return;
+    }
     if (
       paymentMode === "installment" &&
-      (validPaid <= 0 || validPaid >= planPrice)
+      netPriceFcfa > 0 &&
+      (validPaid <= 0 || validPaid >= netPriceFcfa)
     ) {
       setError(
-        `For 2 installments, initial payment must be between 1 and ${formatFcfa(planPrice - 1)}.`
+        `For 2 installments, initial payment must be between 1 and ${formatFcfa(netPriceFcfa - 1)}.`
       );
       return;
     }
@@ -234,12 +303,16 @@ export function RenewSubscriptionDialog({
       const result = await renewLearnerSubscriptionAction({
         id: learner.id,
         planId,
+        englishLevel,
         startDate,
         days: validDays,
         paymentMode,
-        paidAmountFcfa: paymentMode === "installment" ? validPaid : planPrice,
+        paidAmountFcfa:
+          paymentMode === "installment" ? validPaid : netPriceFcfa,
         secondPaymentDueDate:
           paymentMode === "installment" ? secondDueDate : null,
+        discountType,
+        discountValue: parsedDiscount,
         note,
       });
 
@@ -279,26 +352,52 @@ export function RenewSubscriptionDialog({
             </div>
           ) : null}
 
-          <div>
-            <label
-              htmlFor="renew-plan-select"
-              className="mb-1.5 block text-xs font-medium text-slate-700"
-            >
-              Subscription plan
-            </label>
-            <Select value={planId} onValueChange={handlePlanChange}>
-              <SelectTrigger id="renew-plan-select">
-                <SelectValue placeholder="Select a plan" />
-              </SelectTrigger>
-              <SelectContent>
-                {plans.map((plan) => (
-                  <SelectItem key={plan.id} value={plan.id}>
-                    {plan.name} ({plan.sessionsPerMonth} calls/mo —{" "}
-                    {formatFcfa(plan.priceAmount)})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="renew-plan-select"
+                className="mb-1.5 block text-xs font-medium text-slate-700"
+              >
+                Subscription plan
+              </label>
+              <Select value={planId} onValueChange={handlePlanChange}>
+                <SelectTrigger id="renew-plan-select">
+                  <SelectValue placeholder="Select a plan" />
+                </SelectTrigger>
+                <SelectContent>
+                  {plans.map((plan) => (
+                    <SelectItem key={plan.id} value={plan.id}>
+                      {plan.name} ({plan.sessionsPerMonth} calls/mo —{" "}
+                      {formatFcfa(plan.priceAmount)})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="renew-level-select"
+                className="mb-1.5 block text-xs font-medium text-slate-700"
+              >
+                CEFR level (progress)
+              </label>
+              <Select
+                value={englishLevel}
+                onValueChange={(val) => setEnglishLevel(val as CefrLevel)}
+              >
+                <SelectTrigger id="renew-level-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CEFR_LEVELS.map((lvl) => (
+                    <SelectItem key={lvl} value={lvl}>
+                      {formatCefrLabel(lvl)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div>
@@ -376,6 +475,80 @@ export function RenewSubscriptionDialog({
           </div>
 
           <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <div className="space-y-2 border-b border-slate-200 pb-3">
+              <span className="block text-xs font-medium text-slate-700">
+                Discount (optional)
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { key: "none", label: "No discount" },
+                    { key: "fixed", label: "Fixed (FCFA)" },
+                    { key: "percent", label: "Percentage (%)" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setDiscountType(opt.key);
+                      const nextVal = opt.key === "none" ? 0 : parsedDiscount;
+                      if (opt.key === "none") setDiscountValue("0");
+                      syncInstallmentWithDiscount(opt.key, nextVal);
+                    }}
+                    className={cn(
+                      "h-8 rounded-lg border px-2 text-xs font-medium transition-colors",
+                      discountType === opt.key
+                        ? "border-brand bg-brand text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {discountType === "fixed" || discountType === "percent" ? (
+                <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="renew-discount-value"
+                      className="mb-1 block text-[11px] font-medium text-slate-600"
+                    >
+                      {discountType === "fixed"
+                        ? "Reduction amount (FCFA)"
+                        : "Reduction percentage (%)"}
+                    </label>
+                    <Input
+                      id="renew-discount-value"
+                      type="number"
+                      min={0}
+                      max={discountType === "percent" ? 100 : planPrice}
+                      step={1}
+                      value={discountValue}
+                      onChange={(e) => {
+                        setDiscountValue(e.target.value);
+                        const num = Number.parseFloat(e.target.value) || 0;
+                        syncInstallmentWithDiscount(discountType, num);
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs">
+                      <p className="text-[11px] text-emerald-800">
+                        Net payable (
+                        {discountFcfa > 0 ? `-${formatFcfa(discountFcfa)}` : "0 FCFA"}
+                        )
+                      </p>
+                      <p className="font-mono font-bold text-emerald-950">
+                        {formatFcfa(netPriceFcfa)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
             <div>
               <span className="mb-1.5 block text-xs font-medium text-slate-700">
                 Payment schedule
@@ -391,13 +564,14 @@ export function RenewSubscriptionDialog({
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   )}
                 >
-                  Full ({formatFcfa(planPrice)})
+                  Full ({formatFcfa(netPriceFcfa)})
                 </button>
                 <button
                   type="button"
+                  disabled={netPriceFcfa <= 1}
                   onClick={() => handlePaymentModeChange("installment")}
                   className={cn(
-                    "h-8 rounded-lg border text-xs font-medium transition-colors",
+                    "h-8 rounded-lg border text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                     paymentMode === "installment"
                       ? "border-brand bg-brand text-white"
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -422,8 +596,8 @@ export function RenewSubscriptionDialog({
                       id="renew-paid-amount"
                       type="number"
                       min={1}
-                      max={Math.max(1, planPrice - 1)}
-                      step={500}
+                      max={Math.max(1, netPriceFcfa - 1)}
+                      step={1}
                       value={paidAmount}
                       onChange={(e) => setPaidAmount(e.target.value)}
                     />

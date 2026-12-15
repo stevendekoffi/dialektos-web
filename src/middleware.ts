@@ -11,6 +11,6 @@ export const config = {
      * Match every route except Next.js internals and standard metadata files.
      * Avoid greedy extension skips so /api/* or dynamic routes cannot be bypassed.
      */
-    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico$|icon\\.svg$|apple-icon$|sitemap\\.xml$|robots\\.txt$).*)",
   ],
 };

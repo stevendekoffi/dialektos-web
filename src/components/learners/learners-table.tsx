@@ -21,7 +21,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { CountryCell } from "@/components/learners/country-cell";
 import { LevelBadge } from "@/components/learners/level-badge";
 import { RenewalBadge } from "@/components/learners/renewal-badge";
 import { RowActions } from "@/components/learners/row-actions";
@@ -58,7 +57,7 @@ const SORTABLE_COLUMNS: ColumnDef[] = [
   { field: "english_level", label: "English level" },
   { field: "plan", label: "Subscription plan" },
   { field: "days_left", label: "Next Payment" },
-  { field: "country_code", label: "Country" },
+  { field: "enrolled_at", label: "Enrolled" },
   { field: "status", label: "Status" },
 ];
 
@@ -85,9 +84,13 @@ export function LearnersTable({
 
   const handleSort = (field: LearnerSortField) => {
     const nextDir =
-      filters.sortField === field && filters.sortDir === "asc"
-        ? "desc"
-        : "asc";
+      filters.sortField === field
+        ? filters.sortDir === "asc"
+          ? "desc"
+          : "asc"
+        : field === "enrolled_at"
+          ? "desc"
+          : "asc";
     updateParams({ sort: formatSortParam(field, nextDir) });
   };
 
@@ -219,8 +222,8 @@ export function LearnersTable({
                         </p>
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <CountryCell countryCode={learner.countryCode} />
+                    <TableCell className="whitespace-nowrap font-mono text-xs text-slate-600">
+                      {formatAppDate(learner.enrolledAt)}
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={learner.status} />
@@ -297,10 +300,10 @@ export function LearnersTable({
                     </div>
                   </div>
                   <div>
-                    <p className="text-[11px] text-slate-400">Country</p>
-                    <div className="mt-0.5">
-                      <CountryCell countryCode={learner.countryCode} />
-                    </div>
+                    <p className="text-[11px] text-slate-400">Enrolled</p>
+                    <p className="mt-0.5 font-mono text-xs font-medium text-slate-700">
+                      {formatAppDate(learner.enrolledAt)}
+                    </p>
                   </div>
                 </div>
 

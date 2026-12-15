@@ -1,0 +1,41 @@
+import type { Metadata } from "next";
+import { OperationsWorkspace } from "@/components/operations/operations-workspace";
+import { requirePermission } from "@/lib/auth/session";
+import { getOperationsRepository } from "@/lib/data";
+import { parseOperationFilters } from "@/lib/validation/operations";
+
+export const metadata: Metadata = {
+  title: "Operations",
+};
+
+export const dynamic = "force-dynamic";
+
+export default async function OperationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const ctx = await requirePermission("operations:read");
+  const resolvedParams = await searchParams;
+  const filters = parseOperationFilters(resolvedParams);
+  const repo = getOperationsRepository(ctx.supabase);
+
+  const [result, periods, options] = await Promise.all([
+    repo.list(filters),
+    repo.listAvailablePeriods(),
+    repo.listOptions(),
+  ]);
+
+  const canWrite = ctx.user.permissions.includes("operations:write");
+
+  return (
+    <OperationsWorkspace
+      result={result}
+      filters={filters}
+      years={periods.years}
+      months={periods.months}
+      options={options}
+      canWrite={canWrite}
+    />
+  );
+}

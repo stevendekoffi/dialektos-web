@@ -13,12 +13,17 @@ import {
   CheckCircle2,
   Clock,
   Minus,
+  Pencil,
   RefreshCw,
   UserPlus,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
+import {
+  EditTransactionDialog,
+  type EditableTransaction,
+} from "@/components/learners/edit-transaction-dialog";
 import { RecordCompletionDialog } from "@/components/learners/record-completion-dialog";
 import { RenewalBadge } from "@/components/learners/renewal-badge";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +68,7 @@ export interface FinanceWorkspaceProps {
   filters: FinanceFilters;
   availableMonths: string[];
   plans: Plan[];
+  canEditTransactions?: boolean;
 }
 
 export function FinanceWorkspace({
@@ -70,11 +76,15 @@ export function FinanceWorkspace({
   filters,
   availableMonths,
   plans,
+  canEditTransactions = true,
 }: FinanceWorkspaceProps) {
   const { updateParams } = useUpdateSearchParams();
   const [completingItem, setCompletingItem] =
     React.useState<ScheduledRenewalItem | null>(null);
   const [completionDialogOpen, setCompletionDialogOpen] = React.useState(false);
+  const [editingTx, setEditingTx] = React.useState<EditableTransaction | null>(
+    null
+  );
 
   const maxMonthlyRevenue = Math.max(
     1,
@@ -765,6 +775,11 @@ export function FinanceWorkspace({
                   <th scope="col" className="px-5 py-3 text-right font-medium">
                     Amount
                   </th>
+                  {canEditTransactions ? (
+                    <th scope="col" className="px-5 py-3 text-right font-medium">
+                      Edit
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -808,6 +823,36 @@ export function FinanceWorkspace({
                     <td className="px-5 py-3 text-right font-mono font-semibold text-slate-900">
                       {formatFcfa(tx.amountFcfa)}
                     </td>
+                    {canEditTransactions ? (
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          aria-label={`Edit transaction for ${tx.learnerName}`}
+                          onClick={() =>
+                            setEditingTx({
+                              subscriptionId: tx.id,
+                              learnerId: tx.learnerId,
+                              learnerName: tx.learnerName,
+                              planId: tx.planId,
+                              cefrLevel: tx.cefrLevel ?? null,
+                              kind: tx.kind,
+                              startDate: tx.date,
+                              renewalDate: tx.renewalDate,
+                              paidAmountFcfa: tx.amountFcfa,
+                              remainingAmountFcfa: tx.remainingAmountFcfa ?? 0,
+                              secondPaymentDueDate:
+                                tx.secondPaymentDueDate ?? null,
+                              discountType: tx.discountType,
+                              discountValue: tx.discountValue,
+                              note: tx.note,
+                            })
+                          }
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -831,6 +876,15 @@ export function FinanceWorkspace({
               }
             : null
         }
+      />
+
+      <EditTransactionDialog
+        open={Boolean(editingTx)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setEditingTx(null);
+        }}
+        transaction={editingTx}
+        plans={plans}
       />
     </div>
   );

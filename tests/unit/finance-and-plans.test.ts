@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildLevelProgression } from "@/lib/domain/cefr";
 import { createMockFinanceRepository } from "@/lib/data/mock/finance-repository";
 import { createMockLearnerRepository } from "@/lib/data/mock/learner-repository";
 import { createSeedStore } from "@/lib/data/mock/seed";
@@ -215,5 +216,77 @@ describe("finance repository and period filtering", () => {
     const detail = await learnerRepo.get(percentLearner.id);
     expect(detail?.subscriptions[0]?.discountFcfa).toBe(50000);
     expect(detail?.subscriptions[0]?.amountFcfa).toBe(120000);
+  });
+
+  it("supports discounts and CEFR progression on renewal, and editing recorded transactions", async () => {
+    const store = createSeedStore(new Date("2026-12-10T12:00:00Z"));
+    const learnerRepo = createMockLearnerRepository(store);
+    const financeRepo = createMockFinanceRepository(store);
+
+    const enrolled = await learnerRepo.create({
+      fullName: "Ameth Lo",
+      email: "ameth.lo@example.com",
+      englishLevel: "B1",
+      planId: "plan-cep", // 250 000 FCFA
+      countryCode: "FR",
+      status: "active",
+      enrolledAt: "2026-10-01",
+      renewalDate: "2026-10-31",
+      paymentMode: "full",
+    });
+
+    // Renew with 10% discount (net 225 000), 2 installments paying 110 001 (typo!), AND level up B1 -> B1+
+    await learnerRepo.renewSubscription(enrolled.id, {
+      days: 30,
+      planId: "plan-cep",
+      englishLevel: "B1+",
+      startDate: "2026-12-11",
+      paymentMode: "installment",
+      paidAmountFcfa: 110001,
+      secondPaymentDueDate: "2026-12-26",
+      discountType: "percent",
+      discountValue: 10,
+      note: "Corporate loyalty renewal",
+    });
+
+    const afterRenew = await learnerRepo.get(enrolled.id);
+    expect(afterRenew?.englishLevel).toBe("B1+");
+    expect(afterRenew?.pendingCompletionFcfa).toBe(114999);
+    expect(
+      buildLevelProgression(
+        afterRenew?.englishLevel ?? "B1+",
+        afterRenew?.events ?? []
+      )
+    ).toEqual(["B1", "B1+"]);
+
+    const renewedSub = afterRenew!.subscriptions[0];
+    expect(renewedSub.discountFcfa).toBe(25000);
+    expect(renewedSub.paidAmountFcfa).toBe(110001);
+
+    // Fix typo 110 001 -> 110 000 and remaining 114 999 -> 115 000 via updateSubscription
+    await learnerRepo.updateSubscription(renewedSub.id, {
+      learnerId: enrolled.id,
+      planId: renewedSub.planId,
+      startDate: "2026-12-11",
+      renewalDate: renewedSub.renewalDate,
+      paidAmountFcfa: 110000,
+      remainingAmountFcfa: 115000,
+      secondPaymentDueDate: "2026-12-26",
+      discountType: "percent",
+      discountValue: 10,
+      note: "Corrected typo",
+    });
+
+    const afterEdit = await learnerRepo.get(enrolled.id);
+    expect(afterEdit?.subscriptions[0]?.paidAmountFcfa).toBe(110000);
+    expect(afterEdit?.pendingCompletionFcfa).toBe(115000);
+
+    // Finance ledger reflects the edited 110 000 FCFA amount
+    const decSummary = await financeRepo.getSummary(
+      parseFinanceFilters({ month: "2026-12" })
+    );
+    const tx = decSummary.transactions.find((t) => t.id === renewedSub.id);
+    expect(tx?.amountFcfa).toBe(110000);
+    expect(tx?.remainingAmountFcfa).toBe(115000);
   });
 });

@@ -13,12 +13,14 @@ export const PUBLIC_AUTH_PATHS = [
 export const STAFF_ROUTE_PREFIXES = [
   "/learners",
   "/teachers",
+  "/operations",
   "/plans",
   "/finance",
   "/dashboard",
   "/reports",
   "/settings",
   "/api/learners/export",
+  "/api/operations/export",
   "/_styleguide",
 ] as const;
 

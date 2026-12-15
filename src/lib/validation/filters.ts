@@ -8,6 +8,7 @@ export const SORT_FIELDS = [
   "english_level",
   "plan",
   "days_left",
+  "enrolled_at",
   "country_code",
   "status",
 ] as const;
@@ -37,8 +38,8 @@ export interface LearnerFilters {
 export const DEFAULT_LEARNER_FILTERS: LearnerFilters = {
   q: "",
   status: "active",
-  sortField: "name",
-  sortDir: "asc",
+  sortField: "enrolled_at",
+  sortDir: "desc",
   page: 1,
   size: 10,
 };
@@ -58,11 +59,13 @@ export function parseSortParam(raw?: string): {
   sortField: LearnerSortField;
   sortDir: SortDirection;
 } {
-  if (!raw) return { sortField: "name", sortDir: "asc" };
+  if (!raw) return { sortField: "enrolled_at", sortDir: "desc" };
   const [field, dir] = raw.split(".");
-  const validField = SORT_FIELDS.includes(field as LearnerSortField)
-    ? (field as LearnerSortField)
-    : "name";
+  const isKnownField = SORT_FIELDS.includes(field as LearnerSortField);
+  if (!isKnownField) {
+    return { sortField: "enrolled_at", sortDir: "desc" };
+  }
+  const validField = field as LearnerSortField;
   const validDir: SortDirection = dir === "desc" ? "desc" : "asc";
   return { sortField: validField, sortDir: validDir };
 }
@@ -148,7 +151,7 @@ export function buildLearnerQueryString(filters: Partial<LearnerFilters>): strin
   if (filters.renewal) params.set("renewal", filters.renewal);
   if (filters.sortField && filters.sortDir) {
     const sortVal = formatSortParam(filters.sortField, filters.sortDir);
-    if (sortVal !== "name.asc") params.set("sort", sortVal);
+    if (sortVal !== "enrolled_at.desc") params.set("sort", sortVal);
   }
   if (filters.page && filters.page > 1) {
     params.set("page", String(filters.page));

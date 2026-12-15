@@ -33,6 +33,7 @@ export default async function FinancePage({
       filters={filters}
       availableMonths={availableMonths}
       plans={plans}
+      canEditTransactions={ctx.user.permissions.includes("learners:write")}
     />
   );
 }

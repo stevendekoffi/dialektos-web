@@ -14,6 +14,108 @@ export type Database = {
   }
   public: {
     Tables: {
+      action_reports: {
+        Row: {
+          action_date: string
+          call_subtype: Database["public"]["Enums"]["call_subtype"] | null
+          cefr_level: Database["public"]["Enums"]["cefr_level"] | null
+          created_at: string
+          created_by: string | null
+          dictation_score: number | null
+          fluency_score: number | null
+          grammar_score: number | null
+          id: string
+          learner_id: string | null
+          lexical_score: number | null
+          max_score: number | null
+          participant_label: string
+          pronunciation_score: number | null
+          reading_pronunciation_score: number | null
+          task_type: Database["public"]["Enums"]["action_task_type"]
+          teacher_id: string | null
+          teacher_name_snapshot: string
+          topic_comment: string
+          total_score: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_date?: string
+          call_subtype?: Database["public"]["Enums"]["call_subtype"] | null
+          cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
+          created_at?: string
+          created_by?: string | null
+          dictation_score?: number | null
+          fluency_score?: number | null
+          grammar_score?: number | null
+          id?: string
+          learner_id?: string | null
+          lexical_score?: number | null
+          max_score?: number | null
+          participant_label: string
+          pronunciation_score?: number | null
+          reading_pronunciation_score?: number | null
+          task_type: Database["public"]["Enums"]["action_task_type"]
+          teacher_id?: string | null
+          teacher_name_snapshot?: string
+          topic_comment?: string
+          total_score?: number | null
+          updated_at?: string
+        }
+        Update: {
+          action_date?: string
+          call_subtype?: Database["public"]["Enums"]["call_subtype"] | null
+          cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
+          created_at?: string
+          created_by?: string | null
+          dictation_score?: number | null
+          fluency_score?: number | null
+          grammar_score?: number | null
+          id?: string
+          learner_id?: string | null
+          lexical_score?: number | null
+          max_score?: number | null
+          participant_label?: string
+          pronunciation_score?: number | null
+          reading_pronunciation_score?: number | null
+          task_type?: Database["public"]["Enums"]["action_task_type"]
+          teacher_id?: string | null
+          teacher_name_snapshot?: string
+          topic_comment?: string
+          total_score?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "action_reports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "action_reports_learner_id_fkey"
+            columns: ["learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "action_reports_learner_id_fkey"
+            columns: ["learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners_overview"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "action_reports_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learner_events: {
         Row: {
           actor_id: string | null
@@ -285,6 +387,7 @@ export type Database = {
         Row: {
           amount_fcfa: number
           billing_days: number
+          cefr_level: Database["public"]["Enums"]["cefr_level"] | null
           created_at: string
           discount_fcfa: number
           discount_type: string
@@ -308,6 +411,7 @@ export type Database = {
         Insert: {
           amount_fcfa: number
           billing_days: number
+          cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
           created_at?: string
           discount_fcfa?: number
           discount_type?: string
@@ -330,6 +434,7 @@ export type Database = {
         Update: {
           amount_fcfa?: number
           billing_days?: number
+          cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
           created_at?: string
           discount_fcfa?: number
           discount_type?: string
@@ -552,6 +657,9 @@ export type Database = {
         Args: {
           p_actor_name?: string
           p_days: number
+          p_discount_type?: string
+          p_discount_value?: number
+          p_english_level?: Database["public"]["Enums"]["cefr_level"]
           p_learner_id: string
           p_note?: string
           p_paid_amount_fcfa?: number
@@ -586,8 +694,34 @@ export type Database = {
         }
         Returns: undefined
       }
+      update_subscription_transaction: {
+        Args: {
+          p_actor_name?: string
+          p_cefr_level?: Database["public"]["Enums"]["cefr_level"]
+          p_discount_type?: string
+          p_discount_value?: number
+          p_note?: string
+          p_paid_amount_fcfa?: number
+          p_plan_id?: string
+          p_remaining_amount_fcfa?: number
+          p_renewal_date?: string
+          p_second_payment_due_date?: string
+          p_set_cefr_level?: boolean
+          p_set_second_due?: boolean
+          p_start_date?: string
+          p_subscription_id: string
+        }
+        Returns: string
+      }
     }
     Enums: {
+      action_task_type:
+        | "call"
+        | "live_session"
+        | "workout"
+        | "weekend_activity"
+        | "unit_test"
+      call_subtype: "conversation" | "dictation"
       cefr_level: "A1" | "A2" | "B1" | "B1+" | "B2" | "C1"
       learner_event_type:
         | "status_change"
@@ -730,6 +864,14 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      action_task_type: [
+        "call",
+        "live_session",
+        "workout",
+        "weekend_activity",
+        "unit_test",
+      ],
+      call_subtype: ["conversation", "dictation"],
       cefr_level: ["A1", "A2", "B1", "B1+", "B2", "C1"],
       learner_event_type: [
         "status_change",
@@ -749,3 +891,4 @@ export const Constants = {
     },
   },
 } as const
+

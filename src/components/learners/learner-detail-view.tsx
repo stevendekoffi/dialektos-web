@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   BellRing,
   Building2,
   Calendar,
@@ -14,9 +15,14 @@ import {
   Pencil,
   RefreshCw,
   Send,
+  TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { CountryCell } from "@/components/learners/country-cell";
+import {
+  EditTransactionDialog,
+  type EditableTransaction,
+} from "@/components/learners/edit-transaction-dialog";
 import { LearnerFormDrawer } from "@/components/learners/learner-form";
 import { LevelBadge } from "@/components/learners/level-badge";
 import { RecordCompletionDialog } from "@/components/learners/record-completion-dialog";
@@ -34,6 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { LearnerDetail, Plan, Teacher } from "@/lib/data/types";
+import { buildLevelProgression } from "@/lib/domain/cefr";
 import { formatAppDate, formatDatesInText } from "@/lib/domain/renewal";
 import {
   buildGmailComposeUrl,
@@ -64,6 +71,19 @@ export function LearnerDetailView({
   const [renewOpen, setRenewOpen] = React.useState(false);
   const [completionOpen, setCompletionOpen] = React.useState(false);
   const [emailOpen, setEmailOpen] = React.useState(false);
+  const [editingTx, setEditingTx] = React.useState<EditableTransaction | null>(
+    null
+  );
+
+  const levelProgression = React.useMemo(
+    () =>
+      buildLevelProgression(
+        learner.englishLevel,
+        learner.events,
+        learner.subscriptions
+      ),
+    [learner.englishLevel, learner.events, learner.subscriptions]
+  );
 
   const handleSendPaymentReminder = () => {
     const draft = buildPaymentReminderDraft(learner);
@@ -260,6 +280,9 @@ export function LearnerDetailView({
                     <th scope="col" className="pb-2 font-medium">
                       Status
                     </th>
+                    <th scope="col" className="pb-2 text-right font-medium">
+                      Edit
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -274,7 +297,14 @@ export function LearnerDetailView({
                     return (
                       <tr key={sub.id}>
                         <td className="py-2.5 font-medium text-slate-800">
-                          <div>{sub.planName}</div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{sub.planName}</span>
+                            {sub.cefrLevel ? (
+                              <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600">
+                                {sub.cefrLevel}
+                              </span>
+                            ) : null}
+                          </div>
                           {(sub.discountFcfa ?? 0) > 0 ? (
                             <p className="text-[11px] font-normal text-emerald-700">
                               Discount: -
@@ -316,6 +346,33 @@ export function LearnerDetailView({
                                 ? "settled"
                                 : "history"}
                           </Badge>
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <button
+                            type="button"
+                            aria-label={`Edit ${kindLabel} transaction`}
+                            onClick={() =>
+                              setEditingTx({
+                                subscriptionId: sub.id,
+                                learnerId: learner.id,
+                                learnerName: learner.fullName,
+                                planId: sub.planId,
+                                cefrLevel: sub.cefrLevel ?? null,
+                                kind: sub.kind,
+                                startDate: sub.startDate,
+                                renewalDate: sub.renewalDate,
+                                paidAmountFcfa: sub.paidAmountFcfa,
+                                remainingAmountFcfa: sub.remainingAmountFcfa,
+                                secondPaymentDueDate: sub.secondPaymentDueDate,
+                                discountType: sub.discountType,
+                                discountValue: sub.discountValue,
+                                note: sub.note,
+                              })
+                            }
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -396,6 +453,39 @@ export function LearnerDetailView({
                   {formatAppDate(learner.enrolledAt)}
                 </dd>
               </div>
+              <div className="border-t border-slate-100 pt-3">
+                <dt className="mb-2 inline-flex items-center gap-1.5 text-slate-500">
+                  <TrendingUp
+                    className="h-4 w-4 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  Level Progress
+                </dt>
+                <dd className="flex flex-wrap items-center gap-1.5">
+                  {levelProgression.map((lvl, idx) => {
+                    const isLatest = idx === levelProgression.length - 1;
+                    return (
+                      <React.Fragment key={`${lvl}-${idx}`}>
+                        {idx > 0 ? (
+                          <ArrowRight
+                            className="h-3.5 w-3.5 text-slate-400"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        <span
+                          className={
+                            isLatest
+                              ? "inline-flex items-center rounded-md border border-brand/25 bg-brand/10 px-2 py-0.5 font-mono text-xs font-semibold text-brand"
+                              : "inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-medium text-slate-600"
+                          }
+                        >
+                          {lvl}
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
+                </dd>
+              </div>
             </dl>
           </section>
 
@@ -435,6 +525,15 @@ export function LearnerDetailView({
         open={emailOpen}
         onOpenChange={setEmailOpen}
         learner={learner}
+      />
+
+      <EditTransactionDialog
+        open={Boolean(editingTx)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setEditingTx(null);
+        }}
+        transaction={editingTx}
+        plans={plans}
       />
     </div>
   );

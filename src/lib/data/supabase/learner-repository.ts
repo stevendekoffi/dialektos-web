@@ -14,6 +14,7 @@ import type {
   Teacher,
   UpdateLearnerInput,
   UpdatePlanInput,
+  UpdateSubscriptionInput,
 } from "@/lib/data/types";
 import type { LearnerStatus } from "@/lib/domain/status";
 import type { LearnerFilters, LearnerSortField } from "@/lib/validation/filters";
@@ -34,6 +35,7 @@ const SORT_COLUMN_MAP: Record<LearnerSortField, string> = {
   english_level: "english_level",
   plan: "plan_name",
   days_left: "days_left",
+  enrolled_at: "enrolled_at",
   country_code: "country_code",
   status: "status",
 };
@@ -121,6 +123,9 @@ export function createSupabaseLearnerRepository(
         includeRenewal: true,
       });
       query = query.order(sortColumn, { ascending });
+      if (sortColumn === "enrolled_at") {
+        query = query.order("created_at", { ascending });
+      }
       if (sortColumn !== "full_name") {
         query = query.order("full_name", { ascending: true });
       }
@@ -357,6 +362,9 @@ export function createSupabaseLearnerRepository(
         p_second_payment_due_date: input.secondPaymentDueDate?.trim() || undefined,
         p_note: input.note?.trim() ?? "",
         p_actor_name: actorName,
+        p_discount_type: input.discountType ?? "none",
+        p_discount_value: input.discountValue ?? 0,
+        p_english_level: input.englishLevel ?? undefined,
       });
 
       if (error) {
@@ -384,6 +392,41 @@ export function createSupabaseLearnerRepository(
       return getOverviewById(learnerId);
     },
 
+    async updateSubscription(
+      subscriptionId: string,
+      input: UpdateSubscriptionInput,
+      actorName = "Dialektos Staff"
+    ): Promise<LearnerOverview> {
+      const { data: learnerId, error } = await supabase.rpc(
+        "update_subscription_transaction",
+        {
+          p_subscription_id: subscriptionId,
+          p_plan_id: input.planId || undefined,
+          p_start_date: input.startDate.trim(),
+          p_renewal_date: input.renewalDate.trim(),
+          p_paid_amount_fcfa: input.paidAmountFcfa,
+          p_remaining_amount_fcfa: input.remainingAmountFcfa,
+          p_second_payment_due_date:
+            input.secondPaymentDueDate?.trim() || undefined,
+          p_set_second_due: input.secondPaymentDueDate !== undefined,
+          p_discount_type: input.discountType ?? "none",
+          p_discount_value: input.discountValue ?? 0,
+          p_note: input.note?.trim() ?? "",
+          p_actor_name: actorName,
+          p_cefr_level: input.cefrLevel ?? undefined,
+          p_set_cefr_level: input.cefrLevel !== undefined,
+        }
+      );
+
+      if (error || !learnerId) {
+        throw new Error(
+          error?.message || "Failed to update transaction record."
+        );
+      }
+
+      return getOverviewById(learnerId);
+    },
+
     async remove(id: string): Promise<void> {
       const { error } = await supabase.from("learners").delete().eq("id", id);
       if (error) {
@@ -403,6 +446,9 @@ export function createSupabaseLearnerRepository(
         includeRenewal: true,
       });
       query = query.order(sortColumn, { ascending });
+      if (sortColumn === "enrolled_at") {
+        query = query.order("created_at", { ascending });
+      }
       if (sortColumn !== "full_name") {
         query = query.order("full_name", { ascending: true });
       }

@@ -5,11 +5,17 @@ import {
   type FinanceRepository,
 } from "@/lib/data/mock/finance-repository";
 import { createMockLearnerRepository } from "@/lib/data/mock/learner-repository";
+import { createMockOperationsRepository } from "@/lib/data/mock/operations-repository";
 import { createMockTeacherRepository } from "@/lib/data/mock/teacher-repository";
 import { createSupabaseFinanceRepository } from "@/lib/data/supabase/finance-repository";
 import { createSupabaseLearnerRepository } from "@/lib/data/supabase/learner-repository";
+import { createSupabaseOperationsRepository } from "@/lib/data/supabase/operations-repository";
 import { createSupabaseTeacherRepository } from "@/lib/data/supabase/teacher-repository";
-import type { LearnerRepository, TeacherRepository } from "@/lib/data/types";
+import type {
+  LearnerRepository,
+  OperationsRepository,
+  TeacherRepository,
+} from "@/lib/data/types";
 
 function shouldUseSupabase(explicitClient?: SupabaseClient<Database>): boolean {
   if (process.env.DATA_SOURCE === "mock" || process.env.VITEST) {
@@ -43,4 +49,13 @@ export function getFinanceRepository(
     return createSupabaseFinanceRepository(client);
   }
   return createMockFinanceRepository();
+}
+
+export function getOperationsRepository(
+  client?: SupabaseClient<Database>
+): OperationsRepository {
+  if (shouldUseSupabase(client) && client) {
+    return createSupabaseOperationsRepository(client);
+  }
+  return createMockOperationsRepository();
 }

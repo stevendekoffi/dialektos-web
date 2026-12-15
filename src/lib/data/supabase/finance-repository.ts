@@ -73,13 +73,19 @@ export function createSupabaseFinanceRepository(
             learner_id,
             plan_id,
             kind,
+            payment_mode,
             amount_fcfa,
             remaining_amount_fcfa,
             second_payment_due_date,
             is_settled,
+            discount_type,
+            discount_value,
+            discount_fcfa,
+            cefr_level,
             billing_days,
             start_date,
             renewal_date,
+            note,
             plans(id, name, slug),
             learners!inner(id, full_name, email, status)
           `
@@ -122,10 +128,23 @@ export function createSupabaseFinanceRepository(
           planName: planObj?.name ?? "",
           planSlug: planObj?.slug ?? "",
           kind: row.kind,
+          paymentMode: row.payment_mode,
           amountFcfa: Number(row.amount_fcfa),
+          remainingAmountFcfa: Number(row.remaining_amount_fcfa ?? 0),
+          secondPaymentDueDate: row.second_payment_due_date
+            ? row.second_payment_due_date.slice(0, 10)
+            : null,
+          discountType:
+            row.discount_type === "fixed" || row.discount_type === "percent"
+              ? row.discount_type
+              : "none",
+          discountValue: Number(row.discount_value ?? 0),
+          discountFcfa: Number(row.discount_fcfa ?? 0),
+          cefrLevel: (row.cefr_level ?? null) as FinanceTransaction["cefrLevel"],
           billingDays: row.billing_days,
           date: row.start_date.slice(0, 10),
           renewalDate: row.renewal_date.slice(0, 10),
+          note: row.note ?? "",
         });
       }
 

@@ -11,7 +11,11 @@ describe("mock learner repository", () => {
 
     expect(activePage1.total).toBe(counts.active);
     expect(activePage1.items.every((l) => l.status === "active")).toBe(true);
-    expect(activePage1.items[0].fullName).toBe("Alejandro Morales");
+    for (let i = 1; i < activePage1.items.length; i += 1) {
+      expect(
+        activePage1.items[i - 1].enrolledAt >= activePage1.items[i].enrolledAt
+      ).toBe(true);
+    }
 
     const urgentResult = await repo.list({
       ...DEFAULT_LEARNER_FILTERS,

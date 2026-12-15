@@ -12,7 +12,9 @@ import {
   learnerRenewSchema,
   learnerStatusUpdateSchema,
   recordCompletionSchema,
+  subscriptionUpdateSchema,
   type LearnerFormValues,
+  type SubscriptionUpdateValues,
 } from "@/lib/validation/learner";
 
 export type ActionResult<T = void> =
@@ -150,11 +152,14 @@ export async function changeLearnerStatusAction(
 export async function renewLearnerSubscriptionAction(input: {
   id: string;
   planId?: string;
+  englishLevel?: LearnerOverview["englishLevel"];
   startDate?: string;
   days: number;
   paymentMode?: "full" | "installment";
   paidAmountFcfa?: number;
   secondPaymentDueDate?: string | null;
+  discountType?: "none" | "fixed" | "percent";
+  discountValue?: number;
   note?: string;
 }): Promise<ActionResult<LearnerOverview>> {
   const parsed = learnerRenewSchema.safeParse(input);
@@ -183,11 +188,18 @@ export async function renewLearnerSubscriptionAction(input: {
       const existing = await repo.get(parsed.data.id);
       const targetPlanId = parsed.data.planId ?? existing?.planId;
       const targetPlan = plans.find((p) => p.id === targetPlanId);
-      if (targetPlan && parsed.data.paidAmountFcfa > targetPlan.priceAmount) {
-        return {
-          ok: false,
-          error: "Paid amount cannot exceed the selected plan price.",
-        };
+      if (targetPlan) {
+        const { netPriceFcfa } = computeDiscountBreakdown(
+          targetPlan.priceAmount,
+          parsed.data.discountType ?? "none",
+          parsed.data.discountValue ?? 0
+        );
+        if (parsed.data.paidAmountFcfa > netPriceFcfa) {
+          return {
+            ok: false,
+            error: "Paid amount cannot exceed the discounted plan price.",
+          };
+        }
       }
     }
     const updated = await repo.renewSubscription(
@@ -195,10 +207,13 @@ export async function renewLearnerSubscriptionAction(input: {
       {
         days: parsed.data.days,
         planId: parsed.data.planId,
+        englishLevel: parsed.data.englishLevel,
         startDate: parsed.data.startDate,
         paymentMode: parsed.data.paymentMode,
         paidAmountFcfa: parsed.data.paidAmountFcfa,
         secondPaymentDueDate: parsed.data.secondPaymentDueDate,
+        discountType: parsed.data.discountType,
+        discountValue: parsed.data.discountValue,
         note: parsed.data.note,
       },
       ctx.user.fullName
@@ -215,6 +230,62 @@ export async function renewLearnerSubscriptionAction(input: {
         err instanceof Error
           ? err.message
           : "Unable to renew subscription.",
+    };
+  }
+}
+
+export async function updateSubscriptionAction(
+  input: SubscriptionUpdateValues
+): Promise<ActionResult<LearnerOverview>> {
+  const parsed = subscriptionUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid transaction data.",
+    };
+  }
+
+  const subIdErr = assertValidRecordId(parsed.data.subscriptionId, "Transaction");
+  if (subIdErr) return { ok: false, error: subIdErr };
+  const learnerIdErr = assertValidRecordId(parsed.data.learnerId, "Learner");
+  if (learnerIdErr) return { ok: false, error: learnerIdErr };
+  if (parsed.data.planId) {
+    const planIdErr = assertValidRecordId(parsed.data.planId, "Plan");
+    if (planIdErr) return { ok: false, error: planIdErr };
+  }
+
+  try {
+    const ctx = await requireStaffAction(STAFF_ROLES, "learners:write");
+    const repo = getLearnerRepository(ctx.supabase);
+    const updated = await repo.updateSubscription(
+      parsed.data.subscriptionId,
+      {
+        learnerId: parsed.data.learnerId,
+        planId: parsed.data.planId,
+        cefrLevel: parsed.data.cefrLevel,
+        startDate: parsed.data.startDate,
+        renewalDate: parsed.data.renewalDate,
+        paidAmountFcfa: parsed.data.paidAmountFcfa,
+        remainingAmountFcfa: parsed.data.remainingAmountFcfa,
+        secondPaymentDueDate: parsed.data.secondPaymentDueDate,
+        discountType: parsed.data.discountType,
+        discountValue: parsed.data.discountValue,
+        note: parsed.data.note,
+      },
+      ctx.user.fullName
+    );
+    revalidatePath("/learners");
+    revalidatePath(`/learners/${parsed.data.learnerId}`);
+    revalidatePath("/finance");
+    revalidatePath("/dashboard");
+    return { ok: true, data: updated };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Unable to update transaction.",
     };
   }
 }

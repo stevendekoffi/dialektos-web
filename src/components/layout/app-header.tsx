@@ -25,6 +25,7 @@ const NAV_LINKS: ReadonlyArray<{
 }> = [
   { href: "/learners", label: "Learners", permission: "learners:read" },
   { href: "/teachers", label: "Teachers", permission: "teachers:read" },
+  { href: "/operations", label: "Operations", permission: "operations:read" },
   { href: "/plans", label: "Plans", permission: "plans:read" },
   { href: "/finance", label: "Finance", permission: "finance:read" },
   { href: "/dashboard", label: "Dashboard", permission: "dashboard:read" },

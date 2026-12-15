@@ -37,10 +37,18 @@ function collectAllTransactions(store: MockStore): FinanceTransaction[] {
         planName: sub.planName,
         planSlug: sub.planSlug,
         kind: sub.kind,
+        paymentMode: sub.paymentMode,
         amountFcfa: sub.amountFcfa,
+        remainingAmountFcfa: sub.remainingAmountFcfa,
+        secondPaymentDueDate: sub.secondPaymentDueDate,
+        discountType: sub.discountType ?? "none",
+        discountValue: sub.discountValue ?? 0,
+        discountFcfa: sub.discountFcfa ?? 0,
+        cefrLevel: sub.cefrLevel ?? null,
         billingDays: sub.billingDays,
         date: sub.startDate.slice(0, 10),
         renewalDate: sub.renewalDate.slice(0, 10),
+        note: sub.note ?? "",
       });
     }
   }

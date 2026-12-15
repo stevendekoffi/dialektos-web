@@ -616,7 +616,7 @@ export function LearnerFormDrawer({
                           type="number"
                           min={0}
                           max={discountType === "percent" ? 100 : planPrice}
-                          step={discountType === "percent" ? 1 : 500}
+                          step={1}
                           value={Number(discountValue ?? 0) || 0}
                           onChange={handleDiscountValueChange}
                         />
@@ -689,7 +689,7 @@ export function LearnerFormDrawer({
                           type="number"
                           min={1}
                           max={Math.max(1, netPriceFcfa - 1)}
-                          step={500}
+                          step={1}
                           {...register("paidAmountFcfa")}
                         />
                       </div>

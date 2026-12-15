@@ -27,6 +27,7 @@ import type {
   Teacher,
   UpdateLearnerInput,
   UpdatePlanInput,
+  UpdateSubscriptionInput,
 } from "@/lib/data/types";
 import type { LearnerFilters } from "@/lib/validation/filters";
 import { createSeedStore, type MockStore } from "@/lib/data/mock/seed";
@@ -154,6 +155,12 @@ function sortLearners(
         break;
       case "days_left":
         comparison = a.daysLeft - b.daysLeft;
+        break;
+      case "enrolled_at":
+        comparison = a.enrolledAt.localeCompare(b.enrolledAt);
+        if (comparison === 0) {
+          comparison = a.createdAt.localeCompare(b.createdAt);
+        }
         break;
       case "country_code":
         comparison = collator.compare(
@@ -370,6 +377,7 @@ export function createMockLearnerRepository(
         discountType,
         discountValue,
         discountFcfa,
+        cefrLevel: input.englishLevel,
         createdAt: nowIso,
       };
 
@@ -661,18 +669,29 @@ export function createMockLearnerRepository(
       );
       const nowIso = new Date().toISOString();
 
+      const discountType = input.discountType ?? "none";
+      const discountValue = Math.max(0, Number(input.discountValue ?? 0));
+      const { discountFcfa, netPriceFcfa } = computeDiscountBreakdown(
+        nextPlan.priceAmount,
+        discountType,
+        discountValue
+      );
+
       const paymentMode = input.paymentMode ?? "full";
-      const defaultFirst = getDefaultFirstInstallmentFcfa(nextPlan);
+      const defaultFirst = getDefaultFirstInstallmentFcfa({
+        ...nextPlan,
+        priceAmount: netPriceFcfa,
+      });
       const paidAmountFcfa =
-        paymentMode === "installment"
+        paymentMode === "installment" && netPriceFcfa > 0
           ? Math.min(
-              nextPlan.priceAmount,
+              netPriceFcfa,
               Math.max(0, input.paidAmountFcfa ?? defaultFirst)
             )
-          : nextPlan.priceAmount;
+          : netPriceFcfa;
       const remainingAmountFcfa =
-        paymentMode === "installment"
-          ? Math.max(0, nextPlan.priceAmount - paidAmountFcfa)
+        paymentMode === "installment" && netPriceFcfa > 0
+          ? Math.max(0, netPriceFcfa - paidAmountFcfa)
           : 0;
       const isSettled = remainingAmountFcfa === 0;
       const defaultRenewDelay = getDefaultInstallmentDelayDays(extendDays);
@@ -680,6 +699,8 @@ export function createMockLearnerRepository(
         ? input.secondPaymentDueDate?.trim() ||
           addDaysToIso(paymentDate, defaultRenewDelay)
         : null;
+
+      const nextLevel = input.englishLevel ?? existing.englishLevel;
 
       const newSub: Subscription = {
         id: `sub-${crypto.randomUUID().slice(0, 8)}`,
@@ -698,10 +719,26 @@ export function createMockLearnerRepository(
         startDate: paymentDate,
         renewalDate: nextRenewalDate,
         status: "active",
+        discountType,
+        discountValue,
+        discountFcfa,
+        cefrLevel: nextLevel,
+        note: input.note?.trim() ?? "",
         createdAt: nowIso,
       };
 
       const nextEvents = [...existing.events];
+      if (nextLevel !== existing.englishLevel) {
+        nextEvents.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "level_change",
+          fromValue: existing.englishLevel,
+          toValue: nextLevel,
+          actorName,
+          createdAt: nowIso,
+        });
+      }
       if (nextPlan.id !== existing.planId) {
         nextEvents.unshift({
           id: `evt-${crypto.randomUUID().slice(0, 8)}`,
@@ -718,7 +755,7 @@ export function createMockLearnerRepository(
         learnerId: id,
         type: "renewal",
         fromValue: existing.renewalDate,
-        toValue: `${nextRenewalDate} (+${extendDays} days${input.note ? ` — ${input.note}` : ""})`,
+        toValue: `${nextRenewalDate} (+${extendDays} days${discountFcfa > 0 ? `, discount -${discountFcfa} FCFA` : ""}${input.note ? ` — ${input.note}` : ""})`,
         actorName,
         createdAt: nowIso,
       });
@@ -730,9 +767,15 @@ export function createMockLearnerRepository(
           ? secondPaymentDueDate
           : nextRenewalDate;
 
+      const updatedSubs = existing.subscriptions.map((s) => ({
+        ...s,
+        isCurrent: false,
+      }));
+
       const updated: LearnerDetail = {
         ...existing,
         status: "active",
+        englishLevel: nextLevel,
         planId: nextPlan.id,
         planSlug: nextPlan.slug,
         planName: nextPlan.name,
@@ -743,7 +786,7 @@ export function createMockLearnerRepository(
         pendingCompletionDueDate: secondPaymentDueDate,
         daysLeft: getDaysLeft(nextPaymentDate),
         updatedAt: nowIso,
-        subscriptions: [newSub, ...existing.subscriptions],
+        subscriptions: [{ ...newSub, isCurrent: true }, ...updatedSubs],
         events: nextEvents,
       };
 
@@ -829,6 +872,171 @@ export function createMockLearnerRepository(
 
       store.learners[idx] = updated;
       return toOverview(updated);
+    },
+
+    async updateSubscription(
+      subscriptionId: string,
+      input: UpdateSubscriptionInput,
+      actorName = "Hannah Richter"
+    ): Promise<LearnerOverview> {
+      const learnerIdx = store.learners.findIndex(
+        (l) =>
+          l.id === input.learnerId ||
+          l.subscriptions.some((s) => s.id === subscriptionId)
+      );
+      if (learnerIdx === -1) throw new Error("Transaction record not found.");
+      const existing = store.learners[learnerIdx];
+      const subIdx = existing.subscriptions.findIndex(
+        (s) => s.id === subscriptionId
+      );
+      if (subIdx === -1) throw new Error("Transaction record not found.");
+
+      const sub = existing.subscriptions[subIdx];
+      const targetPlan = input.planId
+        ? (store.plans.find((p) => p.id === input.planId) ?? null)
+        : (store.plans.find((p) => p.id === sub.planId) ?? null);
+      if (!targetPlan) throw new Error("Target plan not found.");
+
+      const nextStartDate = input.startDate.slice(0, 10);
+      const nextRenewalDate = input.renewalDate.slice(0, 10);
+      const diffDays = differenceInCalendarDays(
+        parseISO(nextRenewalDate),
+        parseISO(nextStartDate)
+      );
+      const nextBillingDays =
+        diffDays > 0 ? Math.min(730, Math.max(1, diffDays)) : sub.billingDays;
+      const nextPaid = Math.max(0, Math.round(input.paidAmountFcfa));
+      const nowIso = new Date().toISOString();
+      const nextCefrLevel =
+        input.cefrLevel !== undefined ? input.cefrLevel : sub.cefrLevel;
+
+      let nextSub: Subscription;
+      if (sub.kind === "completion") {
+        nextSub = {
+          ...sub,
+          planId: targetPlan.id,
+          planName: targetPlan.name,
+          planSlug: targetPlan.slug,
+          startDate: nextStartDate,
+          renewalDate: nextRenewalDate,
+          billingDays: nextBillingDays,
+          amountFcfa: nextPaid,
+          paidAmountFcfa: nextPaid,
+          remainingAmountFcfa: 0,
+          secondPaymentDueDate: null,
+          isSettled: true,
+          cefrLevel: nextCefrLevel,
+          note: input.note?.trim() ?? sub.note ?? "",
+        };
+      } else {
+        const discountType = input.discountType ?? sub.discountType ?? "none";
+        const discountValue = Math.max(
+          0,
+          Number(input.discountValue ?? sub.discountValue ?? 0)
+        );
+        const { discountFcfa } = computeDiscountBreakdown(
+          targetPlan.priceAmount,
+          discountType,
+          discountValue
+        );
+        const nextRemaining = Math.max(
+          0,
+          Math.round(
+            input.remainingAmountFcfa !== undefined
+              ? input.remainingAmountFcfa
+              : sub.remainingAmountFcfa
+          )
+        );
+        const nextSettled = nextRemaining === 0;
+        const nextPaymentMode =
+          nextRemaining > 0 || sub.paymentMode === "installment"
+            ? "installment"
+            : "full";
+        const nextDueDate = nextSettled
+          ? null
+          : input.secondPaymentDueDate !== undefined
+            ? input.secondPaymentDueDate?.trim() || null
+            : sub.secondPaymentDueDate;
+
+        nextSub = {
+          ...sub,
+          planId: targetPlan.id,
+          planName: targetPlan.name,
+          planSlug: targetPlan.slug,
+          startDate: nextStartDate,
+          renewalDate: nextRenewalDate,
+          billingDays: nextBillingDays,
+          amountFcfa: nextPaid,
+          paidAmountFcfa: nextPaid,
+          remainingAmountFcfa: nextRemaining,
+          paymentMode: nextPaymentMode,
+          secondPaymentDueDate: nextDueDate,
+          isSettled: nextSettled,
+          discountType,
+          discountValue,
+          discountFcfa,
+          cefrLevel: nextCefrLevel,
+          note: input.note?.trim() ?? sub.note ?? "",
+        };
+      }
+
+      const nextSubscriptions = existing.subscriptions.map((s, i) =>
+        i === subIdx ? nextSub : s
+      );
+      const isCurrentRow = sub.isCurrent ?? subIdx === 0;
+      const nextEnrolledAt =
+        sub.kind === "enrollment" ? nextStartDate : existing.enrolledAt;
+      const nextEnglishLevel =
+        isCurrentRow && nextCefrLevel ? nextCefrLevel : existing.englishLevel;
+
+      const updatedEvents = [...existing.events];
+      if (nextEnglishLevel !== existing.englishLevel) {
+        updatedEvents.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: existing.id,
+          type: "level_change",
+          fromValue: existing.englishLevel,
+          toValue: nextEnglishLevel,
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+      updatedEvents.unshift({
+        id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+        learnerId: existing.id,
+        type: "note",
+        fromValue: `${sub.paidAmountFcfa} FCFA (${sub.startDate})`,
+        toValue: `Edited ${sub.kind} transaction: ${nextPaid} FCFA (${nextStartDate})${
+          nextCefrLevel && nextCefrLevel !== sub.cefrLevel
+            ? ` · Level ${nextCefrLevel}`
+            : ""
+        }`,
+        actorName,
+        createdAt: nowIso,
+      });
+
+      const updated: LearnerDetail = {
+        ...existing,
+        enrolledAt: nextEnrolledAt,
+        englishLevel: nextEnglishLevel,
+        planId: isCurrentRow ? nextSub.planId : existing.planId,
+        planName: isCurrentRow ? nextSub.planName : existing.planName,
+        planSlug: isCurrentRow ? nextSub.planSlug : existing.planSlug,
+        renewalDate: isCurrentRow ? nextSub.renewalDate : existing.renewalDate,
+        updatedAt: nowIso,
+        subscriptions: nextSubscriptions,
+        events: updatedEvents,
+      };
+
+      const refreshedOverview = toOverview(updated);
+      updated.nextPaymentDate = refreshedOverview.nextPaymentDate;
+      updated.nextPaymentType = refreshedOverview.nextPaymentType;
+      updated.daysLeft = refreshedOverview.daysLeft;
+      updated.pendingCompletionFcfa = refreshedOverview.pendingCompletionFcfa;
+      updated.pendingCompletionDueDate = refreshedOverview.pendingCompletionDueDate;
+
+      store.learners[learnerIdx] = updated;
+      return refreshedOverview;
     },
 
     async remove(id: string): Promise<void> {

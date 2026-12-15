@@ -1,7 +1,9 @@
 import type { CefrLevel } from "@/lib/domain/cefr";
+import type { ActionTaskType, CallSubtype } from "@/lib/domain/operations";
 import type { DiscountType, PaymentMethod } from "@/lib/domain/payment-methods";
 import type { LearnerStatus, SubscriptionStatus } from "@/lib/domain/status";
 import type { LearnerFilters } from "@/lib/validation/filters";
+import type { OperationFilters } from "@/lib/validation/operations";
 import type { TeacherFilters, TeacherStatus } from "@/lib/validation/teacher";
 
 export interface Plan {
@@ -66,6 +68,8 @@ export interface Subscription {
   discountType?: DiscountType;
   discountValue?: number;
   discountFcfa?: number;
+  cefrLevel?: CefrLevel | null;
+  note?: string;
   createdAt: string;
 }
 
@@ -159,10 +163,27 @@ export type UpdateLearnerInput = Partial<CreateLearnerInput>;
 export interface RenewSubscriptionInput {
   days: number;
   planId?: string;
+  englishLevel?: CefrLevel;
   startDate?: string;
   paymentMode?: PaymentMode;
   paidAmountFcfa?: number;
   secondPaymentDueDate?: string | null;
+  discountType?: DiscountType;
+  discountValue?: number;
+  note?: string;
+}
+
+export interface UpdateSubscriptionInput {
+  learnerId: string;
+  planId?: string;
+  cefrLevel?: CefrLevel | null;
+  startDate: string;
+  renewalDate: string;
+  paidAmountFcfa: number;
+  remainingAmountFcfa?: number;
+  secondPaymentDueDate?: string | null;
+  discountType?: DiscountType;
+  discountValue?: number;
   note?: string;
 }
 
@@ -186,10 +207,18 @@ export interface FinanceTransaction {
   planName: string;
   planSlug: string;
   kind: SubscriptionKind;
+  paymentMode?: PaymentMode;
   amountFcfa: number;
+  remainingAmountFcfa?: number;
+  secondPaymentDueDate?: string | null;
+  discountType?: DiscountType;
+  discountValue?: number;
+  discountFcfa?: number;
+  cefrLevel?: CefrLevel | null;
   billingDays: number;
   date: string; // YYYY-MM-DD (startDate)
   renewalDate: string;
+  note?: string;
 }
 
 export interface MonthlyFinancePoint {
@@ -298,6 +327,11 @@ export interface LearnerRepository {
     paymentDate?: string,
     actorName?: string
   ): Promise<LearnerOverview>;
+  updateSubscription(
+    subscriptionId: string,
+    input: UpdateSubscriptionInput,
+    actorName?: string
+  ): Promise<LearnerOverview>;
   remove(id: string): Promise<void>;
   exportRows(
     filters: Omit<LearnerFilters, "page" | "size">
@@ -309,4 +343,89 @@ export interface LearnerRepository {
   listCompanies(): Promise<Company[]>;
   listTeachers(): Promise<Teacher[]>;
   listCountries(): Promise<string[]>;
+}
+
+export interface ActionReport {
+  id: string;
+  actionDate: string; // YYYY-MM-DD
+  taskType: ActionTaskType;
+  callSubtype: CallSubtype | null;
+  teacherId: string | null;
+  teacherName: string;
+  learnerId: string | null;
+  participantLabel: string;
+  cefrLevel: CefrLevel | null;
+  topicComment: string;
+  grammarScore: number | null;
+  lexicalScore: number | null;
+  pronunciationScore: number | null;
+  fluencyScore: number | null;
+  dictationScore: number | null;
+  readingPronunciationScore: number | null;
+  totalScore: number | null;
+  maxScore: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OperationsSummary {
+  totalActions: number;
+  callCount: number;
+  liveSessionCount: number;
+  workoutCount: number;
+  weekendActivityCount: number;
+  unitTestCount: number;
+  avgCallPct: number | null;
+  avgUnitTestScore: number | null;
+  uniqueTeachersCount: number;
+  uniqueParticipantsCount: number;
+}
+
+export interface OperationTeacherOption {
+  id: string;
+  fullName: string;
+  status: TeacherStatus;
+}
+
+export interface OperationLearnerOption {
+  id: string;
+  fullName: string;
+  englishLevel: CefrLevel;
+  status: LearnerStatus;
+}
+
+export interface OperationsOptions {
+  teachers: OperationTeacherOption[];
+  learners: OperationLearnerOption[];
+}
+
+export interface CreateActionReportInput {
+  actionDate: string;
+  taskType: ActionTaskType;
+  callSubtype?: CallSubtype | null;
+  teacherId?: string | null;
+  learnerId?: string | null;
+  participantLabel: string;
+  cefrLevel?: CefrLevel | null;
+  topicComment?: string;
+  grammarScore?: number | null;
+  lexicalScore?: number | null;
+  pronunciationScore?: number | null;
+  fluencyScore?: number | null;
+  dictationScore?: number | null;
+  readingPronunciationScore?: number | null;
+  unitTestScore?: number | null;
+}
+
+export type UpdateActionReportInput = Partial<CreateActionReportInput>;
+
+export interface OperationsRepository {
+  list(filters: OperationFilters): Promise<PaginatedResult<ActionReport>>;
+  getSummary(filters: OperationFilters): Promise<OperationsSummary>;
+  listAvailablePeriods(): Promise<{ years: string[]; months: string[] }>;
+  listOptions(): Promise<OperationsOptions>;
+  create(input: CreateActionReportInput): Promise<ActionReport>;
+  update(id: string, input: UpdateActionReportInput): Promise<ActionReport>;
+  remove(id: string): Promise<void>;
+  exportRows(filters: Omit<OperationFilters, "page" | "size">): Promise<ActionReport[]>;
 }

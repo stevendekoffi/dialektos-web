@@ -3,6 +3,7 @@ import { getTodayIsoInParis } from "@/lib/domain/renewal";
 import type { CefrLevel } from "@/lib/domain/cefr";
 import type { LearnerStatus } from "@/lib/domain/status";
 import type {
+  ActionReport,
   Company,
   LearnerDetail,
   LearnerEvent,
@@ -764,6 +765,7 @@ export interface MockStore {
   plans: Plan[];
   companies: Company[];
   teachers: Teacher[];
+  actionReports: ActionReport[];
 }
 
 export function createSeedStore(referenceDate: Date = new Date()): MockStore {
@@ -934,5 +936,6 @@ export function createSeedStore(referenceDate: Date = new Date()): MockStore {
     plans: [...SEED_PLANS],
     companies: [...SEED_COMPANIES],
     teachers: [...SEED_TEACHERS],
+    actionReports: [],
   };
 }

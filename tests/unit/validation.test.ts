@@ -24,8 +24,8 @@ describe("filter searchParams parsing", () => {
       country: undefined,
       status: "active",
       renewal: undefined,
-      sortField: "name",
-      sortDir: "asc",
+      sortField: "enrolled_at",
+      sortDir: "desc",
       page: 1,
       size: 10,
     });
