@@ -27,6 +27,7 @@ export default async function OperationsPage({
   ]);
 
   const canWrite = ctx.user.permissions.includes("operations:write");
+  const canExport = ctx.user.permissions.includes("operations:export");
 
   return (
     <OperationsWorkspace
@@ -36,6 +37,7 @@ export default async function OperationsPage({
       months={periods.months}
       options={options}
       canWrite={canWrite}
+      canExport={canExport}
     />
   );
 }

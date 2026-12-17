@@ -134,6 +134,7 @@ export function createSupabaseTeacherRepository(
           .from("learners_overview")
           .select("*")
           .in("english_level", teacher.classesTaught)
+          .neq("status", "churn")
           .order("full_name", { ascending: true });
 
         if (learnerError) {

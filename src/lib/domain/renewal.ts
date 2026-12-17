@@ -20,14 +20,16 @@ export function addDaysToIso(isoDate: string, days: number): string {
   });
 }
 
+export const DEFAULT_INSTALLMENT_DELAY_DAYS = 30;
+
 /**
- * Computes default delay (in days) before the 2nd installment due date from plan duration.
+ * Computes default delay (in days) before the 2nd installment due date (always 30 days).
  */
 export function getDefaultInstallmentDelayDays(
-  billingPeriodDays: number
+  _billingPeriodDays?: number
 ): number {
-  const clamped = Math.max(2, Math.min(730, Math.round(billingPeriodDays)));
-  return Math.max(1, Math.round(clamped / 2));
+  void _billingPeriodDays;
+  return DEFAULT_INSTALLMENT_DELAY_DAYS;
 }
 
 const SHORT_MONTHS = [
@@ -98,4 +100,17 @@ export function formatRenewalLabel(daysLeft: number): string {
     return "1 day left";
   }
   return `${daysLeft} days left`;
+}
+
+export function formatPauseCountdownLabel(pauseDaysLeft: number): string {
+  if (pauseDaysLeft < 0) {
+    return `Return due ${pauseDaysLeft} ${pauseDaysLeft === -1 ? "day" : "days"}`;
+  }
+  if (pauseDaysLeft === 0) {
+    return "Return due today";
+  }
+  if (pauseDaysLeft === 1) {
+    return "Paused · 1 day left";
+  }
+  return `Paused · ${pauseDaysLeft} days left`;
 }

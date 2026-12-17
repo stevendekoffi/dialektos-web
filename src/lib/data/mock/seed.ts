@@ -5,6 +5,7 @@ import type { LearnerStatus } from "@/lib/domain/status";
 import type {
   ActionReport,
   Company,
+  FinanceOperationEntry,
   LearnerDetail,
   LearnerEvent,
   Plan,
@@ -766,6 +767,7 @@ export interface MockStore {
   companies: Company[];
   teachers: Teacher[];
   actionReports: ActionReport[];
+  financeOperations: FinanceOperationEntry[];
 }
 
 export function createSeedStore(referenceDate: Date = new Date()): MockStore {
@@ -937,5 +939,6 @@ export function createSeedStore(referenceDate: Date = new Date()): MockStore {
     companies: [...SEED_COMPANIES],
     teachers: [...SEED_TEACHERS],
     actionReports: [],
+    financeOperations: [],
   };
 }

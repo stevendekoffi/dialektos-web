@@ -27,6 +27,7 @@ export interface OperationsWorkspaceProps {
   months: string[];
   options: OperationsOptions;
   canWrite: boolean;
+  canExport?: boolean;
 }
 
 export function OperationsWorkspace({
@@ -36,6 +37,7 @@ export function OperationsWorkspace({
   months,
   options,
   canWrite,
+  canExport = false,
 }: OperationsWorkspaceProps) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -123,14 +125,16 @@ export function OperationsWorkspace({
         description={`Track calls, live sessions, workouts, week-end activities, and unit tests (${periodLabel}).`}
         actions={
           <>
-            <Button
-              variant="secondary"
-              onClick={handleExportExcel}
-              disabled={isExporting}
-            >
-              <Download className="h-4 w-4 text-slate-500" aria-hidden="true" />
-              {isExporting ? "Exporting..." : "Export Excel"}
-            </Button>
+            {canExport ? (
+              <Button
+                variant="secondary"
+                onClick={handleExportExcel}
+                disabled={isExporting}
+              >
+                <Download className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                {isExporting ? "Exporting..." : "Export Excel"}
+              </Button>
+            ) : null}
             {canWrite ? (
               <Button variant="primary" onClick={handleOpenAdd}>
                 <Plus className="h-4 w-4" aria-hidden="true" />

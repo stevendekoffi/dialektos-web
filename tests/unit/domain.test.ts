@@ -9,6 +9,7 @@ import {
   addDaysToIso,
   formatAppDate,
   formatDatesInText,
+  formatPauseCountdownLabel,
   formatRenewalLabel,
   getDaysLeft,
   getDefaultInstallmentDelayDays,
@@ -40,6 +41,11 @@ describe("renewal domain logic", () => {
     expect(formatRenewalLabel(1)).toBe("1 day left");
     expect(formatRenewalLabel(3)).toBe("3 days left");
     expect(formatRenewalLabel(18)).toBe("18 days left");
+
+    expect(formatPauseCountdownLabel(14)).toBe("Paused · 14 days left");
+    expect(formatPauseCountdownLabel(1)).toBe("Paused · 1 day left");
+    expect(formatPauseCountdownLabel(0)).toBe("Return due today");
+    expect(formatPauseCountdownLabel(-2)).toBe("Return due -2 days");
   });
 });
 
@@ -147,8 +153,8 @@ describe("app date formatting and installment defaults", () => {
 
   it("computes cycle dates and plan installment defaults", () => {
     expect(addDaysToIso("2026-12-12", 90)).toBe("2027-03-12");
-    expect(getDefaultInstallmentDelayDays(90)).toBe(45);
-    expect(getDefaultInstallmentDelayDays(365)).toBe(183);
+    expect(getDefaultInstallmentDelayDays(90)).toBe(30);
+    expect(getDefaultInstallmentDelayDays(365)).toBe(30);
 
     expect(
       getDefaultFirstInstallmentFcfa({

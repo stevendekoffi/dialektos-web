@@ -8,10 +8,13 @@ import type { LearnerOverview } from "@/lib/data/types";
 import { computeDiscountBreakdown } from "@/lib/domain/payment-methods";
 import { assertValidRecordId } from "@/lib/validation/id";
 import {
+  churnLearnerSchema,
   learnerFormSchema,
   learnerRenewSchema,
   learnerStatusUpdateSchema,
+  pauseLearnerSchema,
   recordCompletionSchema,
+  resumeLearnerSchema,
   subscriptionUpdateSchema,
   type LearnerFormValues,
   type SubscriptionUpdateValues,
@@ -139,12 +142,146 @@ export async function changeLearnerStatusAction(
     );
     revalidatePath("/learners");
     revalidatePath(`/learners/${id}`);
+    revalidatePath("/finance");
+    revalidatePath("/dashboard");
     return { ok: true, data: updated };
   } catch (err) {
     return {
       ok: false,
       error:
         err instanceof Error ? err.message : "Unable to update status.",
+    };
+  }
+}
+
+export async function pauseLearnerAction(input: {
+  id: string;
+  pausedAt: string;
+  pauseDays?: number;
+  pauseUntil?: string;
+  note?: string;
+}): Promise<ActionResult<LearnerOverview>> {
+  const parsed = pauseLearnerSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid pause details.",
+    };
+  }
+
+  const idErr = assertValidRecordId(parsed.data.id, "Learner");
+  if (idErr) return { ok: false, error: idErr };
+
+  try {
+    const ctx = await requireStaffAction(STAFF_ROLES, "learners:write");
+    const repo = getLearnerRepository(ctx.supabase);
+    const updated = await repo.pauseLearner(
+      parsed.data.id,
+      {
+        pausedAt: parsed.data.pausedAt,
+        pauseDays: parsed.data.pauseDays,
+        pauseUntil: parsed.data.pauseUntil,
+        note: parsed.data.note,
+      },
+      ctx.user.fullName
+    );
+    revalidatePath("/learners");
+    revalidatePath(`/learners/${parsed.data.id}`);
+    revalidatePath("/finance");
+    revalidatePath("/dashboard");
+    revalidatePath("/teachers");
+    return { ok: true, data: updated };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Unable to pause learner.",
+    };
+  }
+}
+
+export async function resumeLearnerAction(input: {
+  id: string;
+  resumeDate: string;
+  frozenDaysOverride?: number;
+  frozenSecondPaymentDaysOverride?: number | null;
+  note?: string;
+}): Promise<ActionResult<LearnerOverview>> {
+  const parsed = resumeLearnerSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid resume details.",
+    };
+  }
+
+  const idErr = assertValidRecordId(parsed.data.id, "Learner");
+  if (idErr) return { ok: false, error: idErr };
+
+  try {
+    const ctx = await requireStaffAction(STAFF_ROLES, "learners:write");
+    const repo = getLearnerRepository(ctx.supabase);
+    const updated = await repo.resumeLearner(
+      parsed.data.id,
+      {
+        resumeDate: parsed.data.resumeDate,
+        frozenDaysOverride: parsed.data.frozenDaysOverride,
+        frozenSecondPaymentDaysOverride:
+          parsed.data.frozenSecondPaymentDaysOverride,
+        note: parsed.data.note,
+      },
+      ctx.user.fullName
+    );
+    revalidatePath("/learners");
+    revalidatePath(`/learners/${parsed.data.id}`);
+    revalidatePath("/finance");
+    revalidatePath("/dashboard");
+    revalidatePath("/teachers");
+    return { ok: true, data: updated };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Unable to resume learner.",
+    };
+  }
+}
+
+export async function churnLearnerAction(input: {
+  id: string;
+  churnDate?: string;
+  note?: string;
+}): Promise<ActionResult<LearnerOverview>> {
+  const parsed = churnLearnerSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid churn details.",
+    };
+  }
+
+  const idErr = assertValidRecordId(parsed.data.id, "Learner");
+  if (idErr) return { ok: false, error: idErr };
+
+  try {
+    const ctx = await requireStaffAction(STAFF_ROLES, "learners:write");
+    const repo = getLearnerRepository(ctx.supabase);
+    const updated = await repo.churnLearner(
+      parsed.data.id,
+      {
+        churnDate: parsed.data.churnDate,
+        note: parsed.data.note,
+      },
+      ctx.user.fullName
+    );
+    revalidatePath("/learners");
+    revalidatePath(`/learners/${parsed.data.id}`);
+    revalidatePath("/finance");
+    revalidatePath("/dashboard");
+    revalidatePath("/teachers");
+    return { ok: true, data: updated };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Unable to mark as churn.",
     };
   }
 }

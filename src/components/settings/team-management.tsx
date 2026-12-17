@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ShieldCheck, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Download, Lock, Mail, ShieldCheck, SlidersHorizontal, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -75,6 +75,7 @@ function PermissionChecklist({
       {PERMISSION_CATALOG.map((perm) => {
         const checked = selectedSet.has(perm.key);
         const isFinance = perm.category === "Finance & Pricing";
+        const isExport = perm.category === "Exports";
         return (
           <label
             key={perm.key}
@@ -96,6 +97,11 @@ function PermissionChecklist({
                   <span className="inline-flex items-center gap-1 rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                     <Lock className="h-2.5 w-2.5" aria-hidden="true" />
                     Sensitive
+                  </span>
+                ) : isExport ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-rose-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800">
+                    <Download className="h-2.5 w-2.5" aria-hidden="true" />
+                    Export
                   </span>
                 ) : null}
               </div>
@@ -314,7 +320,7 @@ export function TeamManagement({
                   Module Permissions
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Finance locked by default
+                  Finance &amp; exports off by default
                 </span>
               </div>
               <PermissionChecklist
@@ -404,8 +410,8 @@ export function TeamManagement({
             Users &amp; Access Control ({members.length})
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Control which modules each Ops team member can access. Finance and
-            pricing edits are hidden by default.
+            Control which modules and Excel exports each Ops team member can
+            access. Finance, pricing edits, and exports are off by default.
           </p>
         </div>
 
@@ -414,6 +420,11 @@ export function TeamManagement({
             const isSelf = member.id === currentUserId;
             const isEditingPerms = editingMemberId === member.id;
             const hasFinance = member.permissions.includes("finance:read");
+            const exportCount = [
+              "learners:export",
+              "operations:export",
+              "finance_ops:export",
+            ].filter((p) => member.permissions.includes(p as AppPermission)).length;
 
             return (
               <div key={member.id} className="px-6 py-4">
@@ -445,6 +456,16 @@ export function TeamManagement({
                           ) : (
                             <span className="font-medium text-emerald-700">
                               Finance hidden
+                            </span>
+                          )}
+                          {" · "}
+                          {exportCount > 0 ? (
+                            <span className="font-medium text-amber-700">
+                              {exportCount} {exportCount === 1 ? "export" : "exports"} enabled
+                            </span>
+                          ) : (
+                            <span className="font-medium text-emerald-700">
+                              Exports blocked
                             </span>
                           )}
                         </p>

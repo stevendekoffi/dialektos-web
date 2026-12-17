@@ -80,6 +80,8 @@ function applyOverviewFilters<
   }
 
   if (options.includeRenewal !== false && filters.renewal) {
+    // Only active learners have an active renewal countdown
+    q = q.eq("status", "active");
     if (filters.renewal === "urgent") {
       q = q.gte("days_left", 0).lte("days_left", 7);
     } else if (filters.renewal === "expired") {
@@ -201,8 +203,11 @@ export function createSupabaseLearnerRepository(
           makeCountQuery().eq("status", "active"),
           makeCountQuery().eq("status", "paused"),
           makeCountQuery().eq("status", "churn"),
-          makeCountQuery().gte("days_left", 0).lte("days_left", 7),
-          makeCountQuery().lt("days_left", 0),
+          makeCountQuery()
+            .eq("status", "active")
+            .gte("days_left", 0)
+            .lte("days_left", 7),
+          makeCountQuery().eq("status", "active").lt("days_left", 0),
         ]);
 
       const firstError =
@@ -294,6 +299,12 @@ export function createSupabaseLearnerRepository(
         p_actor_name: actorName,
         p_discount_type: input.discountType ?? "none",
         p_discount_value: input.discountValue ?? 0,
+        p_phone_country_code: input.phoneCountryCode?.trim() ?? "",
+        p_phone_number: input.phoneNumber?.trim() ?? "",
+        p_churned_at: input.churnedAt?.trim() || undefined,
+        p_paused_at: input.pausedAt?.trim() || undefined,
+        p_pause_days: input.pauseDays ?? undefined,
+        p_pause_until: input.pauseUntil?.trim() || undefined,
       });
 
       if (error || !learnerId) {
@@ -311,6 +322,8 @@ export function createSupabaseLearnerRepository(
       input: UpdateLearnerInput,
       actorName = "Dialektos Staff"
     ): Promise<LearnerOverview> {
+      const hasPhoneUpdate =
+        input.phoneCountryCode !== undefined || input.phoneNumber !== undefined;
       const { error } = await supabase.rpc("update_learner_record", {
         p_learner_id: id,
         p_full_name: input.fullName?.trim() || undefined,
@@ -327,6 +340,13 @@ export function createSupabaseLearnerRepository(
         p_plan_id: input.planId,
         p_notes: input.notes,
         p_actor_name: actorName,
+        p_phone_country_code: input.phoneCountryCode?.trim() ?? undefined,
+        p_phone_number: input.phoneNumber?.trim() ?? undefined,
+        p_set_phone: hasPhoneUpdate,
+        p_churned_at: input.churnedAt?.trim() || undefined,
+        p_paused_at: input.pausedAt?.trim() || undefined,
+        p_pause_days: input.pauseDays ?? undefined,
+        p_pause_until: input.pauseUntil?.trim() || undefined,
       });
 
       if (error) {
@@ -345,6 +365,62 @@ export function createSupabaseLearnerRepository(
       actorName = "Dialektos Staff"
     ): Promise<LearnerOverview> {
       return this.update(id, { status }, actorName);
+    },
+
+    async pauseLearner(
+      id: string,
+      input,
+      actorName = "Dialektos Staff"
+    ): Promise<LearnerOverview> {
+      const { error } = await supabase.rpc("pause_learner", {
+        p_learner_id: id,
+        p_paused_at: input.pausedAt?.trim() || undefined,
+        p_pause_days: input.pauseDays ?? undefined,
+        p_pause_until: input.pauseUntil?.trim() || undefined,
+        p_note: input.note?.trim() ?? "",
+        p_actor_name: actorName,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      return getOverviewById(id);
+    },
+
+    async resumeLearner(
+      id: string,
+      input,
+      actorName = "Dialektos Staff"
+    ): Promise<LearnerOverview> {
+      const { error } = await supabase.rpc("resume_learner", {
+        p_learner_id: id,
+        p_resume_date: input.resumeDate?.trim() || undefined,
+        p_frozen_days_override: input.frozenDaysOverride ?? undefined,
+        p_frozen_second_payment_days_override:
+          input.frozenSecondPaymentDaysOverride ?? undefined,
+        p_note: input.note?.trim() ?? "",
+        p_actor_name: actorName,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      return getOverviewById(id);
+    },
+
+    async churnLearner(
+      id: string,
+      input,
+      actorName = "Dialektos Staff"
+    ): Promise<LearnerOverview> {
+      const { error } = await supabase.rpc("churn_learner", {
+        p_learner_id: id,
+        p_churn_date: input.churnDate?.trim() || undefined,
+        p_note: input.note?.trim() ?? "",
+        p_actor_name: actorName,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      return getOverviewById(id);
     },
 
     async renewSubscription(

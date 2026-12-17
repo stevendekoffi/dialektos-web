@@ -335,18 +335,23 @@ describe("Operations mock repository & decoupling", () => {
 });
 
 describe("Operations permissions", () => {
-  it("resolves operations:read and operations:write for admin & default ops, and maps /operations route", () => {
+  it("resolves operations:read, operations:write, and operations:export cleanly across roles", () => {
     expect(getRequiredPermissionForStaffPath("/operations")).toBe("operations:read");
     expect(getRequiredPermissionForStaffPath("/api/operations/export")).toBe(
-      "operations:read"
+      "operations:export"
     );
 
     const opsDefault = resolveEffectivePermissions("ops", null);
     expect(opsDefault).toContain("operations:read");
     expect(opsDefault).toContain("operations:write");
+    expect(opsDefault).not.toContain("operations:export");
 
     const opsRestricted = resolveEffectivePermissions("ops", ["operations:read"]);
     expect(opsRestricted).toContain("operations:read");
     expect(opsRestricted).not.toContain("operations:write");
+    expect(opsRestricted).not.toContain("operations:export");
+
+    const adminPerms = resolveEffectivePermissions("admin", null);
+    expect(adminPerms).toContain("operations:export");
   });
 });

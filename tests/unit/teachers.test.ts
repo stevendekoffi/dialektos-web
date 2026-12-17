@@ -98,6 +98,9 @@ describe("teachers domain, validation, and repository", () => {
         (l) => l.englishLevel === "A1" || l.englishLevel === "C1"
       )
     ).toBe(true);
+    expect(
+      detailA1C1?.assignedLearners.every((l) => l.status !== "churn")
+    ).toBe(true);
   });
 
   it("includes all 5 requested payment methods", () => {

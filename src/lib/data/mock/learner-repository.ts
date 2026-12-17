@@ -13,6 +13,7 @@ import {
 } from "@/lib/domain/renewal";
 import type { LearnerStatus } from "@/lib/domain/status";
 import type {
+  ChurnLearnerInput,
   Company,
   CreateLearnerInput,
   CreatePlanInput,
@@ -21,8 +22,10 @@ import type {
   LearnerRepository,
   LearnerStatusCounts,
   PaginatedResult,
+  PauseLearnerInput,
   Plan,
   RenewSubscriptionInput,
+  ResumeLearnerInput,
   Subscription,
   Teacher,
   UpdateLearnerInput,
@@ -57,13 +60,26 @@ function toOverview(learner: LearnerDetail): LearnerOverview {
     nextPaymentType === "completion" && pendingCompletionDueDate
       ? pendingCompletionDueDate
       : learner.renewalDate;
-  const daysLeft = getDaysLeft(nextPaymentDate);
+  const daysLeft =
+    learner.status === "churn"
+      ? 0
+      : learner.status === "paused" &&
+          learner.frozenDaysLeft !== undefined &&
+          learner.frozenDaysLeft !== null
+        ? learner.frozenDaysLeft
+        : getDaysLeft(nextPaymentDate);
+  const pauseDaysLeft =
+    learner.status === "paused" && learner.pauseUntil
+      ? getDaysLeft(learner.pauseUntil)
+      : null;
 
   return {
     id: learner.id,
     profileId: learner.profileId,
     fullName: learner.fullName,
     email: learner.email,
+    phoneCountryCode: learner.phoneCountryCode ?? "",
+    phoneNumber: learner.phoneNumber ?? "",
     companyId: learner.companyId,
     companyName: learner.companyName,
     countryCode: learner.countryCode,
@@ -81,6 +97,13 @@ function toOverview(learner: LearnerDetail): LearnerOverview {
     pendingCompletionFcfa,
     pendingCompletionDueDate,
     enrolledAt: learner.enrolledAt,
+    churnedAt: learner.churnedAt ?? null,
+    pausedAt: learner.pausedAt ?? null,
+    pauseDays: learner.pauseDays ?? null,
+    pauseUntil: learner.pauseUntil ?? null,
+    frozenDaysLeft: learner.frozenDaysLeft ?? null,
+    frozenSecondPaymentDaysLeft: learner.frozenSecondPaymentDaysLeft ?? null,
+    pauseDaysLeft,
     notes: learner.notes,
     createdAt: learner.createdAt,
     updatedAt: learner.updatedAt,
@@ -115,14 +138,17 @@ function matchesBaseFilters(
   ) {
     return false;
   }
-  if (filters.renewal === "urgent" && (learner.daysLeft < 0 || learner.daysLeft > 7)) {
-    return false;
-  }
-  if (filters.renewal === "expired" && learner.daysLeft >= 0) {
-    return false;
-  }
-  if (filters.renewal === "normal" && learner.daysLeft <= 7) {
-    return false;
+  if (filters.renewal) {
+    if (learner.status !== "active") return false;
+    if (filters.renewal === "urgent" && (learner.daysLeft < 0 || learner.daysLeft > 7)) {
+      return false;
+    }
+    if (filters.renewal === "expired" && learner.daysLeft >= 0) {
+      return false;
+    }
+    if (filters.renewal === "normal" && learner.daysLeft <= 7) {
+      return false;
+    }
   }
   return true;
 }
@@ -234,12 +260,12 @@ export function createMockLearnerRepository(
       let expired = 0;
 
       for (const item of matching) {
-        if (item.status === "active") active += 1;
-        else if (item.status === "paused") paused += 1;
+        if (item.status === "active") {
+          active += 1;
+          if (item.daysLeft < 0) expired += 1;
+          else if (item.daysLeft <= 7) urgent += 1;
+        } else if (item.status === "paused") paused += 1;
         else if (item.status === "churn") churn += 1;
-
-        if (item.daysLeft < 0) expired += 1;
-        else if (item.daysLeft <= 7) urgent += 1;
       }
 
       return {
@@ -381,11 +407,54 @@ export function createMockLearnerRepository(
         createdAt: nowIso,
       };
 
+      const todayStr = getTodayIsoInParis();
+      const churnedAt =
+        input.status === "churn" ? (input.churnedAt?.trim() || todayStr) : null;
+      const pausedAt =
+        input.status === "paused" ? (input.pausedAt?.trim() || todayStr) : null;
+      const pauseUntil =
+        input.status === "paused" && pausedAt
+          ? input.pauseUntil?.trim() ||
+            addDaysToIso(pausedAt, input.pauseDays ?? 14)
+          : null;
+      const pauseDays =
+        input.status === "paused" && pausedAt && pauseUntil
+          ? Math.max(
+              1,
+              Math.min(
+                730,
+                differenceInCalendarDays(parseISO(pauseUntil), parseISO(pausedAt))
+              )
+            )
+          : null;
+      const frozenDaysLeft =
+        input.status === "paused" && pausedAt
+          ? Math.max(
+              0,
+              differenceInCalendarDays(
+                parseISO(input.renewalDate),
+                parseISO(pausedAt)
+              )
+            )
+          : null;
+      const frozenSecondPaymentDaysLeft =
+        input.status === "paused" && pausedAt && !isSettled && secondPaymentDueDate
+          ? Math.max(
+              0,
+              differenceInCalendarDays(
+                parseISO(secondPaymentDueDate),
+                parseISO(pausedAt)
+              )
+            )
+          : null;
+
       const detail: LearnerDetail = {
         id,
         profileId: null,
         fullName: input.fullName.trim(),
         email: normalizedEmail,
+        phoneCountryCode: input.phoneCountryCode?.trim() ?? "",
+        phoneNumber: input.phoneNumber?.trim() ?? "",
         companyId: matchedCompany?.id ?? null,
         companyName: trimmedCompany,
         countryCode: input.countryCode.toUpperCase(),
@@ -399,10 +468,25 @@ export function createMockLearnerRepository(
         renewalDate: input.renewalDate,
         nextPaymentDate,
         nextPaymentType,
-        daysLeft: getDaysLeft(nextPaymentDate),
+        daysLeft:
+          input.status === "churn"
+            ? 0
+            : input.status === "paused" && frozenDaysLeft !== null
+              ? frozenDaysLeft
+              : getDaysLeft(nextPaymentDate),
         pendingCompletionFcfa: remainingAmountFcfa,
         pendingCompletionDueDate: secondPaymentDueDate,
         enrolledAt,
+        churnedAt,
+        pausedAt,
+        pauseDays,
+        pauseUntil,
+        frozenDaysLeft,
+        frozenSecondPaymentDaysLeft,
+        pauseDaysLeft:
+          input.status === "paused" && pauseUntil
+            ? getDaysLeft(pauseUntil)
+            : null,
         notes: input.notes ?? "",
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -507,13 +591,116 @@ export function createMockLearnerRepository(
             : null;
 
       const nextStatus = input.status ?? existing.status;
-      const nextRenewal = input.renewalDate ?? existing.renewalDate;
+      const todayStr = getTodayIsoInParis();
+      if (existing.status === "churn" && nextStatus !== "churn") {
+        events.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "note",
+          fromValue: existing.churnedAt ?? todayStr,
+          toValue: `Returned from churn (was churned on ${existing.churnedAt ?? todayStr})`,
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+
+      const wasPausedNowActive =
+        existing.status === "paused" && nextStatus === "active";
+      const nextRenewal =
+        wasPausedNowActive &&
+        (!input.renewalDate || input.renewalDate === existing.renewalDate) &&
+        existing.frozenDaysLeft !== undefined &&
+        existing.frozenDaysLeft !== null
+          ? addDaysToIso(todayStr, existing.frozenDaysLeft)
+          : (input.renewalDate ?? existing.renewalDate);
       const nextEnrolledAt = input.enrolledAt?.trim() || existing.enrolledAt;
+
+      let nextChurnedAt = existing.churnedAt ?? null;
+      let nextPausedAt = existing.pausedAt ?? null;
+      let nextPauseDays = existing.pauseDays ?? null;
+      let nextPauseUntil = existing.pauseUntil ?? null;
+      let nextFrozenDays = existing.frozenDaysLeft ?? null;
+      let nextFrozen2ndDays = existing.frozenSecondPaymentDaysLeft ?? null;
+
+      if (nextStatus === "churn") {
+        nextChurnedAt = input.churnedAt?.trim() || existing.churnedAt || todayStr;
+        nextPausedAt = null;
+        nextPauseDays = null;
+        nextPauseUntil = null;
+        nextFrozenDays = null;
+        nextFrozen2ndDays = null;
+      } else if (nextStatus === "paused") {
+        nextChurnedAt = null;
+        if (
+          existing.status !== "paused" ||
+          input.pausedAt ||
+          input.pauseDays ||
+          input.pauseUntil
+        ) {
+          nextPausedAt = input.pausedAt?.trim() || existing.pausedAt || todayStr;
+          if (input.pauseUntil) {
+            nextPauseUntil = input.pauseUntil.trim();
+            nextPauseDays = Math.max(
+              1,
+              Math.min(
+                730,
+                differenceInCalendarDays(
+                  parseISO(nextPauseUntil),
+                  parseISO(nextPausedAt)
+                )
+              )
+            );
+          } else {
+            nextPauseDays = Math.max(
+              1,
+              Math.min(730, input.pauseDays ?? existing.pauseDays ?? 14)
+            );
+            nextPauseUntil = addDaysToIso(nextPausedAt, nextPauseDays);
+          }
+          if (existing.status !== "paused") {
+            nextFrozenDays = Math.max(
+              0,
+              differenceInCalendarDays(
+                parseISO(nextRenewal),
+                parseISO(nextPausedAt)
+              )
+            );
+            const pendingSub = existing.subscriptions.find(
+              (s) => !s.isSettled && s.remainingAmountFcfa > 0 && s.secondPaymentDueDate
+            );
+            nextFrozen2ndDays =
+              pendingSub?.secondPaymentDueDate
+                ? Math.max(
+                    0,
+                    differenceInCalendarDays(
+                      parseISO(pendingSub.secondPaymentDueDate),
+                      parseISO(nextPausedAt)
+                    )
+                  )
+                : null;
+          }
+        }
+      } else {
+        nextChurnedAt = null;
+        nextPausedAt = null;
+        nextPauseDays = null;
+        nextPauseUntil = null;
+        nextFrozenDays = null;
+        nextFrozen2ndDays = null;
+      }
 
       const updated: LearnerDetail = {
         ...existing,
         fullName: input.fullName?.trim() ?? existing.fullName,
         email: input.email?.trim().toLowerCase() ?? existing.email,
+        phoneCountryCode:
+          input.phoneCountryCode !== undefined
+            ? input.phoneCountryCode.trim()
+            : (existing.phoneCountryCode ?? ""),
+        phoneNumber:
+          input.phoneNumber !== undefined
+            ? input.phoneNumber.trim()
+            : (existing.phoneNumber ?? ""),
         englishLevel: input.englishLevel ?? existing.englishLevel,
         countryCode: input.countryCode?.toUpperCase() ?? existing.countryCode,
         status: nextStatus,
@@ -526,7 +713,18 @@ export function createMockLearnerRepository(
         teacherName: teacher?.fullName ?? null,
         enrolledAt: nextEnrolledAt,
         renewalDate: nextRenewal,
-        daysLeft: getDaysLeft(nextRenewal),
+        churnedAt: nextChurnedAt,
+        pausedAt: nextPausedAt,
+        pauseDays: nextPauseDays,
+        pauseUntil: nextPauseUntil,
+        frozenDaysLeft: nextFrozenDays,
+        frozenSecondPaymentDaysLeft: nextFrozen2ndDays,
+        daysLeft:
+          nextStatus === "churn"
+            ? 0
+            : nextStatus === "paused" && nextFrozenDays !== null
+              ? nextFrozenDays
+              : getDaysLeft(nextRenewal),
         notes: input.notes ?? existing.notes,
         updatedAt: nowIso,
         events,
@@ -641,6 +839,300 @@ export function createMockLearnerRepository(
       return this.update(id, { status }, actorName);
     },
 
+    async pauseLearner(
+      id: string,
+      input: PauseLearnerInput,
+      actorName = "Hannah Richter"
+    ): Promise<LearnerOverview> {
+      const idx = store.learners.findIndex((l) => l.id === id);
+      if (idx === -1) throw new Error("Learner not found.");
+      const existing = store.learners[idx];
+      const todayStr = getTodayIsoInParis();
+      const pausedAt = input.pausedAt?.trim() || todayStr;
+      let pauseUntil: string;
+      let pauseDays: number;
+      if (input.pauseUntil?.trim()) {
+        pauseUntil = input.pauseUntil.trim();
+        pauseDays = Math.max(
+          1,
+          Math.min(
+            730,
+            differenceInCalendarDays(parseISO(pauseUntil), parseISO(pausedAt))
+          )
+        );
+      } else {
+        pauseDays = Math.max(1, Math.min(730, input.pauseDays ?? 14));
+        pauseUntil = addDaysToIso(pausedAt, pauseDays);
+      }
+
+      const frozenDays =
+        existing.status === "paused" &&
+        existing.frozenDaysLeft !== undefined &&
+        existing.frozenDaysLeft !== null
+          ? Math.max(0, existing.frozenDaysLeft)
+          : Math.max(
+              0,
+              differenceInCalendarDays(
+                parseISO(existing.renewalDate),
+                parseISO(pausedAt)
+              )
+            );
+      const pendingSub = existing.subscriptions.find(
+        (s) => !s.isSettled && s.remainingAmountFcfa > 0 && s.secondPaymentDueDate
+      );
+      const frozen2ndDays =
+        existing.status === "paused" &&
+        existing.frozenSecondPaymentDaysLeft !== undefined &&
+        existing.frozenSecondPaymentDaysLeft !== null
+          ? Math.max(0, existing.frozenSecondPaymentDaysLeft)
+          : pendingSub?.secondPaymentDueDate
+            ? Math.max(
+                0,
+                differenceInCalendarDays(
+                  parseISO(pendingSub.secondPaymentDueDate),
+                  parseISO(pausedAt)
+                )
+              )
+            : null;
+
+      const nowIso = new Date().toISOString();
+      const events = [...existing.events];
+      if (existing.status === "churn") {
+        events.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "note",
+          fromValue: existing.churnedAt ?? todayStr,
+          toValue: `Returned from churn (was churned on ${existing.churnedAt ?? todayStr})`,
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+      if (existing.status !== "paused") {
+        events.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "status_change",
+          fromValue: existing.status,
+          toValue: "paused",
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+      events.unshift({
+        id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+        learnerId: id,
+        type: "note",
+        fromValue: null,
+        toValue: `Paused for ${pauseDays} days (${pausedAt} to ${pauseUntil}); froze ${frozenDays} subscription days${
+          frozen2ndDays !== null ? ` & ${frozen2ndDays} days for 2nd installment` : ""
+        }${input.note?.trim() ? ` — ${input.note.trim()}` : ""}`,
+        actorName,
+        createdAt: nowIso,
+      });
+
+      const updated: LearnerDetail = {
+        ...existing,
+        status: "paused",
+        churnedAt: null,
+        pausedAt,
+        pauseDays,
+        pauseUntil,
+        frozenDaysLeft: frozenDays,
+        frozenSecondPaymentDaysLeft: frozen2ndDays,
+        pauseDaysLeft: getDaysLeft(pauseUntil),
+        daysLeft: frozenDays,
+        updatedAt: nowIso,
+        subscriptions: existing.subscriptions.map((sub, sIdx) =>
+          sIdx === 0 ? { ...sub, status: "paused" } : sub
+        ),
+        events,
+      };
+      store.learners[idx] = updated;
+      return toOverview(updated);
+    },
+
+    async resumeLearner(
+      id: string,
+      input: ResumeLearnerInput,
+      actorName = "Hannah Richter"
+    ): Promise<LearnerOverview> {
+      const idx = store.learners.findIndex((l) => l.id === id);
+      if (idx === -1) throw new Error("Learner not found.");
+      const existing = store.learners[idx];
+      const todayStr = getTodayIsoInParis();
+      const resumeDate = input.resumeDate?.trim() || todayStr;
+      const nowIso = new Date().toISOString();
+      const events = [...existing.events];
+
+      if (existing.status === "churn") {
+        events.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "note",
+          fromValue: existing.churnedAt ?? resumeDate,
+          toValue: `Returned from churn (was churned on ${existing.churnedAt ?? resumeDate})${
+            input.note?.trim() ? ` — ${input.note.trim()}` : ""
+          }`,
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+      if (existing.status !== "active") {
+        events.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "status_change",
+          fromValue: existing.status,
+          toValue: "active",
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+
+      let nextRenewal = existing.renewalDate;
+      let nextSubscriptions = existing.subscriptions.map((sub, sIdx) =>
+        sIdx === 0 ? { ...sub, status: "active" as const } : sub
+      );
+
+      if (existing.status === "paused") {
+        const frozenDays =
+          input.frozenDaysOverride ??
+          existing.frozenDaysLeft ??
+          Math.max(
+            0,
+            differenceInCalendarDays(
+              parseISO(existing.renewalDate),
+              parseISO(resumeDate)
+            )
+          );
+        nextRenewal = addDaysToIso(resumeDate, frozenDays);
+        const frozen2nd =
+          input.frozenSecondPaymentDaysOverride ??
+          existing.frozenSecondPaymentDaysLeft ??
+          null;
+
+        let shifted2ndDue: string | null = null;
+        nextSubscriptions = existing.subscriptions.map((sub, sIdx) => {
+          if (sIdx !== 0) return sub;
+          const next2nd =
+            !sub.isSettled && sub.remainingAmountFcfa > 0
+              ? frozen2nd !== null
+                ? addDaysToIso(resumeDate, frozen2nd)
+                : sub.secondPaymentDueDate
+              : sub.secondPaymentDueDate;
+          if (!sub.isSettled && sub.remainingAmountFcfa > 0 && next2nd) {
+            shifted2ndDue = next2nd;
+          }
+          return {
+            ...sub,
+            status: "active",
+            renewalDate: nextRenewal,
+            secondPaymentDueDate: next2nd,
+            billingDays: Math.max(
+              1,
+              Math.min(
+                730,
+                differenceInCalendarDays(
+                  parseISO(nextRenewal),
+                  parseISO(sub.startDate)
+                ) || sub.billingDays
+              )
+            ),
+          };
+        });
+
+        events.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "note",
+          fromValue: existing.renewalDate,
+          toValue: `Resumed from pause on ${resumeDate} (+${frozenDays} frozen days; renewal ${nextRenewal})${
+            shifted2ndDue ? `; 2nd payment due ${shifted2ndDue}` : ""
+          }${input.note?.trim() ? ` — ${input.note.trim()}` : ""}`,
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+
+      const updated: LearnerDetail = {
+        ...existing,
+        status: "active",
+        churnedAt: null,
+        pausedAt: null,
+        pauseDays: null,
+        pauseUntil: null,
+        frozenDaysLeft: null,
+        frozenSecondPaymentDaysLeft: null,
+        pauseDaysLeft: null,
+        renewalDate: nextRenewal,
+        subscriptions: nextSubscriptions,
+        events,
+        updatedAt: nowIso,
+      };
+      const refreshed = toOverview(updated);
+      updated.nextPaymentDate = refreshed.nextPaymentDate;
+      updated.nextPaymentType = refreshed.nextPaymentType;
+      updated.daysLeft = refreshed.daysLeft;
+      updated.pendingCompletionDueDate = refreshed.pendingCompletionDueDate;
+      store.learners[idx] = updated;
+      return refreshed;
+    },
+
+    async churnLearner(
+      id: string,
+      input: ChurnLearnerInput,
+      actorName = "Hannah Richter"
+    ): Promise<LearnerOverview> {
+      const idx = store.learners.findIndex((l) => l.id === id);
+      if (idx === -1) throw new Error("Learner not found.");
+      const existing = store.learners[idx];
+      const churnDate = input.churnDate?.trim() || getTodayIsoInParis();
+      const nowIso = new Date().toISOString();
+      const events = [...existing.events];
+
+      if (existing.status !== "churn") {
+        events.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "status_change",
+          fromValue: existing.status,
+          toValue: "churn",
+          actorName,
+          createdAt: nowIso,
+        });
+      }
+      events.unshift({
+        id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+        learnerId: id,
+        type: "note",
+        fromValue: null,
+        toValue: `Churned on ${churnDate}${input.note?.trim() ? ` — ${input.note.trim()}` : ""}`,
+        actorName,
+        createdAt: nowIso,
+      });
+
+      const updated: LearnerDetail = {
+        ...existing,
+        status: "churn",
+        churnedAt: churnDate,
+        pausedAt: null,
+        pauseDays: null,
+        pauseUntil: null,
+        frozenDaysLeft: null,
+        frozenSecondPaymentDaysLeft: null,
+        pauseDaysLeft: null,
+        daysLeft: 0,
+        subscriptions: existing.subscriptions.map((sub, sIdx) =>
+          sIdx === 0 ? { ...sub, status: "cancelled" } : sub
+        ),
+        events,
+        updatedAt: nowIso,
+      };
+      store.learners[idx] = updated;
+      return toOverview(updated);
+    },
+
     async renewSubscription(
       id: string,
       input: RenewSubscriptionInput,
@@ -658,11 +1150,17 @@ export function createMockLearnerRepository(
       const todayStr = getTodayIsoInParis();
       const paymentDate = input.startDate?.trim() || todayStr;
       const baseDate =
-        input.startDate && input.startDate !== todayStr
-          ? paymentDate
-          : existing.renewalDate >= paymentDate
-            ? existing.renewalDate
-            : paymentDate;
+        existing.status === "paused" &&
+        existing.frozenDaysLeft !== undefined &&
+        existing.frozenDaysLeft !== null &&
+        existing.frozenDaysLeft > 0 &&
+        (!input.startDate || input.startDate === todayStr)
+          ? addDaysToIso(paymentDate, existing.frozenDaysLeft)
+          : input.startDate && input.startDate !== todayStr
+            ? paymentDate
+            : existing.status !== "churn" && existing.renewalDate >= paymentDate
+              ? existing.renewalDate
+              : paymentDate;
       const nextRenewalDate = formatISO(
         addDays(new Date(`${baseDate}T00:00:00Z`), extendDays),
         { representation: "date" }
@@ -728,6 +1226,17 @@ export function createMockLearnerRepository(
       };
 
       const nextEvents = [...existing.events];
+      if (existing.status === "churn") {
+        nextEvents.unshift({
+          id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+          learnerId: id,
+          type: "note",
+          fromValue: existing.churnedAt ?? paymentDate,
+          toValue: `Returned from churn (was churned on ${existing.churnedAt ?? paymentDate})`,
+          actorName,
+          createdAt: nowIso,
+        });
+      }
       if (nextLevel !== existing.englishLevel) {
         nextEvents.unshift({
           id: `evt-${crypto.randomUUID().slice(0, 8)}`,
@@ -775,6 +1284,13 @@ export function createMockLearnerRepository(
       const updated: LearnerDetail = {
         ...existing,
         status: "active",
+        churnedAt: null,
+        pausedAt: null,
+        pauseDays: null,
+        pauseUntil: null,
+        frozenDaysLeft: null,
+        frozenSecondPaymentDaysLeft: null,
+        pauseDaysLeft: null,
         englishLevel: nextLevel,
         planId: nextPlan.id,
         planSlug: nextPlan.slug,

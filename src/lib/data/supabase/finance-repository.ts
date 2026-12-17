@@ -36,31 +36,37 @@ export function createSupabaseFinanceRepository(
 ): FinanceRepository {
   return {
     async listAvailableMonths(): Promise<string[]> {
-      const { data, error } = await supabase
-        .from("subscriptions")
-        .select("start_date, renewal_date, second_payment_due_date");
+      const [subsRes, finOpsRes] = await Promise.all([
+        supabase
+          .from("subscriptions")
+          .select("start_date, renewal_date, second_payment_due_date"),
+        supabase.from("finance_operations_entries").select("entry_date"),
+      ]);
 
-      if (error) {
+      if (subsRes.error) {
         throw new Error(
-          `Failed to list available finance months: ${error.message}`
+          `Failed to list available finance months: ${subsRes.error.message}`
         );
       }
 
       const months = new Set<string>();
       months.add(getTodayIsoInParis().slice(0, 7));
-      for (const row of data ?? []) {
+      for (const row of subsRes.data ?? []) {
         if (row.start_date) months.add(row.start_date.slice(0, 7));
         if (row.renewal_date) months.add(row.renewal_date.slice(0, 7));
         if (row.second_payment_due_date) {
           months.add(row.second_payment_due_date.slice(0, 7));
         }
       }
+      for (const row of finOpsRes.data ?? []) {
+        if (row.entry_date) months.add(row.entry_date.slice(0, 7));
+      }
 
       return Array.from(months).sort((a, b) => b.localeCompare(a));
     },
 
     async getSummary(filters: FinanceFilters): Promise<FinanceSummary> {
-      const [plansRes, subsRes, overviewRes] = await Promise.all([
+      const [plansRes, subsRes, overviewRes, finOpsRes] = await Promise.all([
         supabase
           .from("plans")
           .select("*")
@@ -91,6 +97,7 @@ export function createSupabaseFinanceRepository(
           `
           ),
         supabase.from("learners_overview").select("*"),
+        supabase.from("finance_operations_entries").select("*"),
       ]);
 
       if (plansRes.error) {
@@ -104,6 +111,11 @@ export function createSupabaseFinanceRepository(
       if (overviewRes.error) {
         throw new Error(
           `Failed to fetch learner renewals: ${overviewRes.error.message}`
+        );
+      }
+      if (finOpsRes.error) {
+        throw new Error(
+          `Failed to fetch finance operations entries: ${finOpsRes.error.message}`
         );
       }
 
@@ -148,6 +160,37 @@ export function createSupabaseFinanceRepository(
         });
       }
 
+      let expenseTotalFcfa = 0;
+      let expenseCount = 0;
+      for (const entry of finOpsRes.data ?? []) {
+        const entryIso = entry.entry_date.slice(0, 10);
+        if (entry.flow === "expense") {
+          if (entryIso >= filters.from && entryIso <= filters.to) {
+            expenseTotalFcfa += Number(entry.amount_fcfa);
+            expenseCount += 1;
+          }
+          continue;
+        }
+        allTransactions.push({
+          id: entry.id,
+          learnerId: "",
+          learnerName: entry.counterparty || entry.category,
+          learnerEmail: entry.category,
+          planId: "other-income",
+          planName: entry.category,
+          planSlug: "other-income",
+          kind: "other_income",
+          amountFcfa: Number(entry.amount_fcfa),
+          billingDays: 0,
+          date: entryIso,
+          renewalDate: entryIso,
+          note: entry.note ?? "",
+          category: entry.category,
+          counterparty: entry.counterparty ?? "",
+          paymentMethod: entry.payment_method ?? "",
+        });
+      }
+
       const matching = allTransactions.filter((tx) =>
         matchesTypeAndPlan(tx, filters)
       );
@@ -175,6 +218,8 @@ export function createSupabaseFinanceRepository(
       let renewalCount = 0;
       let completionRevenue = 0;
       let completionCount = 0;
+      let otherIncomeRevenue = 0;
+      let otherIncomeCount = 0;
 
       for (const tx of inPeriod) {
         totalRevenue += tx.amountFcfa;
@@ -184,9 +229,12 @@ export function createSupabaseFinanceRepository(
         } else if (tx.kind === "renewal") {
           renewalRevenue += tx.amountFcfa;
           renewalCount += 1;
-        } else {
+        } else if (tx.kind === "completion") {
           completionRevenue += tx.amountFcfa;
           completionCount += 1;
+        } else {
+          otherIncomeRevenue += tx.amountFcfa;
+          otherIncomeCount += 1;
         }
       }
 
@@ -208,7 +256,9 @@ export function createSupabaseFinanceRepository(
       const expiredUnpaid: ScheduledRenewalItem[] = [];
 
       for (const learner of overviewRes.data ?? []) {
-        if (!learner.id || learner.status === "churn") continue;
+        if (!learner.id || learner.status === "churn" || learner.status === "paused") {
+          continue;
+        }
         if (
           filters.plan &&
           learner.plan_slug !== filters.plan &&
@@ -255,7 +305,13 @@ export function createSupabaseFinanceRepository(
         const learnerObj = Array.isArray(row.learners)
           ? row.learners[0]
           : row.learners;
-        if (!learnerObj || learnerObj.status === "churn") continue;
+        if (
+          !learnerObj ||
+          learnerObj.status === "churn" ||
+          learnerObj.status === "paused"
+        ) {
+          continue;
+        }
 
         const planObj = Array.isArray(row.plans) ? row.plans[0] : row.plans;
         if (
@@ -331,12 +387,19 @@ export function createSupabaseFinanceRepository(
         });
       }
 
+      for (const ym of Array.from(monthMap.keys())) {
+        const pt = monthMap.get(ym);
+        if (pt) pt.otherIncomeRevenue = 0;
+      }
+
       for (const tx of matching) {
         const ym = tx.date.slice(0, 7);
         const point = monthMap.get(ym);
         if (!point) continue;
         if (tx.kind === "enrollment") {
           point.enrollmentRevenue += tx.amountFcfa;
+        } else if (tx.kind === "other_income") {
+          point.otherIncomeRevenue = (point.otherIncomeRevenue ?? 0) + tx.amountFcfa;
         } else {
           point.renewalRevenue += tx.amountFcfa;
         }
@@ -354,15 +417,17 @@ export function createSupabaseFinanceRepository(
         });
       }
       for (const tx of inPeriod) {
-        const current = planTotals.get(tx.planId) ?? {
-          planId: tx.planId,
-          planName: tx.planName,
+        const key = tx.kind === "other_income" ? "other-income" : tx.planId;
+        const label = tx.kind === "other_income" ? "Other Income" : tx.planName;
+        const current = planTotals.get(key) ?? {
+          planId: key,
+          planName: label,
           revenue: 0,
           count: 0,
         };
         current.revenue += tx.amountFcfa;
         current.count += 1;
-        planTotals.set(tx.planId, current);
+        planTotals.set(key, current);
       }
 
       return {
@@ -375,6 +440,11 @@ export function createSupabaseFinanceRepository(
         renewalCount,
         completionRevenue,
         completionCount,
+        otherIncomeRevenue,
+        otherIncomeCount,
+        expenseTotalFcfa,
+        expenseCount,
+        netCashflowFcfa: totalRevenue - expenseTotalFcfa,
         dueCompletionsCount: dueCompletions.length,
         dueCompletionsRevenue,
         scheduledRenewals,

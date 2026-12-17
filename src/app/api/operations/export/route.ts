@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   }
   if (
     !isStaffRole(ctx.user.role) ||
-    !ctx.user.permissions.includes("operations:read")
+    !ctx.user.permissions.includes("operations:export")
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

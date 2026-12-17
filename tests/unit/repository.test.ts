@@ -112,4 +112,106 @@ describe("mock learner repository", () => {
     await repo.remove(created.id);
     expect(await repo.get(created.id)).toBeNull();
   });
+
+  it("handles phone numbers, pause freezing (including 2nd installment), resume shifting, and churn isolation/return", async () => {
+    const repo = createMockLearnerRepository(createSeedStore());
+
+    const created = await repo.create({
+      fullName: "Koffi Mensah",
+      email: "koffi.mensah@example.com",
+      phoneCountryCode: "+225",
+      phoneNumber: "07 88 99 00 11",
+      englishLevel: "B1",
+      planId: "plan-booster-plus",
+      countryCode: "CI",
+      status: "active",
+      enrolledAt: "2026-12-01",
+      renewalDate: "2027-03-01",
+      paymentMode: "installment",
+      paidAmountFcfa: 110000,
+      secondPaymentDueDate: "2026-12-31",
+    });
+
+    expect(created.phoneCountryCode).toBe("+225");
+    expect(created.phoneNumber).toBe("07 88 99 00 11");
+
+    // Pause on 2026-12-10 for 14 days (return 2026-12-24) -> freezes 81 sub days + 21 installment days
+    const paused = await repo.pauseLearner(created.id, {
+      pausedAt: "2026-12-10",
+      pauseDays: 14,
+      note: "Travel",
+    });
+    expect(paused.status).toBe("paused");
+    expect(paused.pauseUntil).toBe("2026-12-24");
+    expect(paused.frozenDaysLeft).toBe(81);
+    expect(paused.frozenSecondPaymentDaysLeft).toBe(21);
+    expect(paused.daysLeft).toBe(81);
+
+    // Paused learners do not show in Expiring/Expired renewal lists
+    const expiredWhilePaused = await repo.list({
+      ...DEFAULT_LEARNER_FILTERS,
+      status: undefined,
+      renewal: "expired",
+      size: 50,
+    });
+    expect(expiredWhilePaused.items.some((l) => l.id === created.id)).toBe(false);
+
+    // Resume on 2026-12-28 -> renewal shifts to 2026-12-28 + 81d (2027-03-19) & 2nd installment shifts to +21d (2027-01-18)
+    const resumed = await repo.resumeLearner(created.id, {
+      resumeDate: "2026-12-28",
+    });
+    expect(resumed.status).toBe("active");
+    expect(resumed.renewalDate).toBe("2027-03-19");
+    expect(resumed.pendingCompletionDueDate).toBe("2027-01-18");
+    expect(resumed.pauseUntil).toBeNull();
+
+    // Mark as churn on 2026-12-29 -> fixes churnedAt, stops daysLeft, hides from Expiring/Expired
+    const churned = await repo.churnLearner(created.id, {
+      churnDate: "2026-12-29",
+      note: "Stopping program",
+    });
+    expect(churned.status).toBe("churn");
+    expect(churned.churnedAt).toBe("2026-12-29");
+    expect(churned.daysLeft).toBe(0);
+
+    // Returning from churn logs explicit event in history
+    const returned = await repo.resumeLearner(created.id, {
+      resumeDate: "2027-01-05",
+      note: "Re-joining cohort",
+    });
+    expect(returned.status).toBe("active");
+    expect(returned.churnedAt).toBeNull();
+    const detail = await repo.get(created.id);
+    expect(
+      detail?.events.some((e) =>
+        (e.toValue ?? "").includes("Returned from churn")
+      )
+    ).toBe(true);
+  });
+
+  it("floors frozen subscription credit to 0 when pausing an already-expired learner", async () => {
+    const repo = createMockLearnerRepository(createSeedStore());
+    const expiredLearner = await repo.create({
+      fullName: "Expired Pause Test",
+      email: "expired.pause@example.com",
+      englishLevel: "A2",
+      planId: "plan-booster",
+      countryCode: "CI",
+      status: "active",
+      enrolledAt: "2026-11-01",
+      renewalDate: "2026-12-07",
+    });
+
+    const paused = await repo.pauseLearner(expiredLearner.id, {
+      pausedAt: "2026-12-16",
+      pauseDays: 14,
+    });
+    expect(paused.frozenDaysLeft).toBe(0);
+    expect(paused.daysLeft).toBe(0);
+
+    const resumed = await repo.resumeLearner(expiredLearner.id, {
+      resumeDate: "2026-12-30",
+    });
+    expect(resumed.renewalDate).toBe("2026-12-30");
+  });
 });

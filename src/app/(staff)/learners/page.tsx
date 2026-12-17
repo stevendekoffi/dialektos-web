@@ -30,12 +30,15 @@ export default async function LearnersPage({
     repo.listTeachers(),
   ]);
 
+  const canExport = ctx.user.permissions.includes("learners:export");
+
   return (
     <LearnersWorkspace
       result={result}
       filters={filters}
       plans={plans}
       teachers={teachers}
+      canExport={canExport}
     />
   );
 }

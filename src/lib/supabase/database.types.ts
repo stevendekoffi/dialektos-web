@@ -116,6 +116,60 @@ export type Database = {
           },
         ]
       }
+      finance_operations_entries: {
+        Row: {
+          amount_fcfa: number
+          category: string
+          counterparty: string
+          created_at: string
+          created_by: string | null
+          created_by_name: string
+          entry_date: string
+          flow: string
+          id: string
+          note: string
+          payment_method: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_fcfa: number
+          category: string
+          counterparty?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string
+          entry_date?: string
+          flow: string
+          id?: string
+          note?: string
+          payment_method?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_fcfa?: number
+          category?: string
+          counterparty?: string
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string
+          entry_date?: string
+          flow?: string
+          id?: string
+          note?: string
+          payment_method?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_operations_entries_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learner_events: {
         Row: {
           actor_id: string | null
@@ -231,6 +285,7 @@ export type Database = {
       }
       learners: {
         Row: {
+          churned_at: string | null
           company_name: string | null
           country_code: string
           created_at: string
@@ -238,9 +293,16 @@ export type Database = {
           email: string
           english_level: Database["public"]["Enums"]["cefr_level"]
           enrolled_at: string
+          frozen_days_left: number | null
+          frozen_second_payment_days_left: number | null
           full_name: string
           id: string
           notes: string
+          pause_days: number | null
+          pause_until: string | null
+          paused_at: string | null
+          phone_country_code: string
+          phone_number: string
           profile_id: string | null
           status: Database["public"]["Enums"]["learner_status"]
           teacher_id: string | null
@@ -248,6 +310,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          churned_at?: string | null
           company_name?: string | null
           country_code: string
           created_at?: string
@@ -255,15 +318,23 @@ export type Database = {
           email: string
           english_level: Database["public"]["Enums"]["cefr_level"]
           enrolled_at?: string
+          frozen_days_left?: number | null
+          frozen_second_payment_days_left?: number | null
           full_name: string
           id?: string
           notes?: string
+          pause_days?: number | null
+          pause_until?: string | null
+          paused_at?: string | null
+          phone_country_code?: string
+          phone_number?: string
           profile_id?: string | null
           status?: Database["public"]["Enums"]["learner_status"]
           teacher_id?: string | null
           updated_at?: string
         }
         Update: {
+          churned_at?: string | null
           company_name?: string | null
           country_code?: string
           created_at?: string
@@ -271,9 +342,16 @@ export type Database = {
           email?: string
           english_level?: Database["public"]["Enums"]["cefr_level"]
           enrolled_at?: string
+          frozen_days_left?: number | null
+          frozen_second_payment_days_left?: number | null
           full_name?: string
           id?: string
           notes?: string
+          pause_days?: number | null
+          pause_until?: string | null
+          paused_at?: string | null
+          phone_country_code?: string
+          phone_number?: string
           profile_id?: string | null
           status?: Database["public"]["Enums"]["learner_status"]
           teacher_id?: string | null
@@ -579,6 +657,7 @@ export type Database = {
     Views: {
       learners_overview: {
         Row: {
+          churned_at: string | null
           company_name: string | null
           country_code: string | null
           created_at: string | null
@@ -586,13 +665,21 @@ export type Database = {
           email: string | null
           english_level: Database["public"]["Enums"]["cefr_level"] | null
           enrolled_at: string | null
+          frozen_days_left: number | null
+          frozen_second_payment_days_left: number | null
           full_name: string | null
           id: string | null
           next_payment_date: string | null
           next_payment_type: string | null
           notes: string | null
+          pause_days: number | null
+          pause_days_left: number | null
+          pause_until: string | null
+          paused_at: string | null
           pending_completion_due_date: string | null
           pending_completion_fcfa: number | null
+          phone_country_code: string | null
+          phone_number: string | null
           plan_id: string | null
           plan_name: string | null
           plan_slug: string | null
@@ -623,9 +710,19 @@ export type Database = {
       }
     }
     Functions: {
+      churn_learner: {
+        Args: {
+          p_actor_name?: string
+          p_churn_date?: string
+          p_learner_id: string
+          p_note?: string
+        }
+        Returns: undefined
+      }
       enroll_learner: {
         Args: {
           p_actor_name?: string
+          p_churned_at?: string
           p_company_name?: string
           p_country_code: string
           p_discount_type?: string
@@ -636,7 +733,12 @@ export type Database = {
           p_full_name: string
           p_notes?: string
           p_paid_amount_fcfa?: number
+          p_pause_days?: number
+          p_pause_until?: string
+          p_paused_at?: string
           p_payment_mode?: Database["public"]["Enums"]["payment_mode"]
+          p_phone_country_code?: string
+          p_phone_number?: string
           p_plan_id: string
           p_renewal_date?: string
           p_second_payment_due_date?: string
@@ -644,6 +746,17 @@ export type Database = {
           p_teacher_id?: string
         }
         Returns: string
+      }
+      pause_learner: {
+        Args: {
+          p_actor_name?: string
+          p_learner_id: string
+          p_note?: string
+          p_pause_days?: number
+          p_pause_until?: string
+          p_paused_at?: string
+        }
+        Returns: undefined
       }
       record_installment_completion: {
         Args: {
@@ -674,9 +787,21 @@ export type Database = {
         Args: { p_methods: Json; p_teacher_id: string }
         Returns: undefined
       }
+      resume_learner: {
+        Args: {
+          p_actor_name?: string
+          p_frozen_days_override?: number
+          p_frozen_second_payment_days_override?: number
+          p_learner_id: string
+          p_note?: string
+          p_resume_date?: string
+        }
+        Returns: undefined
+      }
       update_learner_record: {
         Args: {
           p_actor_name?: string
+          p_churned_at?: string
           p_company_name?: string
           p_country_code?: string
           p_email?: string
@@ -685,9 +810,15 @@ export type Database = {
           p_full_name?: string
           p_learner_id: string
           p_notes?: string
+          p_pause_days?: number
+          p_pause_until?: string
+          p_paused_at?: string
+          p_phone_country_code?: string
+          p_phone_number?: string
           p_plan_id?: string
           p_renewal_date?: string
           p_set_company?: boolean
+          p_set_phone?: boolean
           p_set_teacher?: boolean
           p_status?: Database["public"]["Enums"]["learner_status"]
           p_teacher_id?: string
@@ -891,4 +1022,3 @@ export const Constants = {
     },
   },
 } as const
-

@@ -8,6 +8,7 @@ import {
   getFirstAllowedStaffPath,
   getRequiredPermissionForStaffPath,
   hasPermission,
+  isStaffPathAllowed,
   resolveEffectivePermissions,
 } from "@/lib/auth/permissions";
 import { provisionUserSchema } from "@/lib/validation/team";
@@ -72,23 +73,69 @@ describe("provisionUserSchema", () => {
 });
 
 describe("granular staff permissions", () => {
-  it("hides Finance and plan pricing edits from default Ops accounts", () => {
+  it("hides Finance, Finance Operations, plan pricing edits, and Excel exports from default Ops accounts", () => {
     const opsPerms = resolveEffectivePermissions("ops", null);
     expect(opsPerms).toContain("learners:read");
     expect(opsPerms).toContain("learners:write");
     expect(opsPerms).not.toContain("finance:read");
+    expect(opsPerms).not.toContain("finance_ops:read");
+    expect(opsPerms).not.toContain("finance_ops:write");
+    expect(opsPerms).not.toContain("finance_ops:export");
     expect(opsPerms).not.toContain("plans:write");
+    expect(opsPerms).not.toContain("learners:export");
+    expect(opsPerms).not.toContain("operations:export");
 
     expect(hasPermission("ops", null, "finance:read")).toBe(false);
+    expect(hasPermission("ops", null, "finance_ops:read")).toBe(false);
+    expect(hasPermission("ops", null, "finance_ops:write")).toBe(false);
+    expect(hasPermission("ops", null, "finance_ops:export")).toBe(false);
+    expect(hasPermission("ops", null, "learners:export")).toBe(false);
+    expect(hasPermission("ops", null, "operations:export")).toBe(false);
     expect(hasPermission("admin", null, "finance:read")).toBe(true);
+    expect(hasPermission("admin", null, "finance_ops:read")).toBe(true);
+    expect(hasPermission("admin", null, "finance_ops:write")).toBe(true);
+    expect(hasPermission("admin", null, "finance_ops:export")).toBe(true);
+    expect(hasPermission("admin", null, "learners:export")).toBe(true);
+    expect(hasPermission("admin", null, "operations:export")).toBe(true);
     expect(hasPermission("admin", [], "plans:write")).toBe(true);
   });
 
   it("respects explicit Ops permissions overrides and resolves landing routes", () => {
     expect(getRequiredPermissionForStaffPath("/finance")).toBe("finance:read");
+    expect(getRequiredPermissionForStaffPath("/finance/operations")).toBe(
+      "finance_ops:read"
+    );
+    expect(getRequiredPermissionForStaffPath("/api/finance/operations/export")).toBe(
+      "finance_ops:export"
+    );
     expect(getRequiredPermissionForStaffPath("/learners")).toBe("learners:read");
+    expect(getRequiredPermissionForStaffPath("/api/learners/export")).toBe(
+      "learners:export"
+    );
+    expect(getRequiredPermissionForStaffPath("/api/operations/export")).toBe(
+      "operations:export"
+    );
+    expect(
+      isStaffPathAllowed("ops", ["finance_ops:read"], "/finance")
+    ).toBe(false);
+    expect(
+      isStaffPathAllowed("ops", ["finance_ops:read"], "/finance/operations")
+    ).toBe(true);
+    expect(
+      isStaffPathAllowed("ops", ["finance_ops:read"], "/api/finance/operations/export")
+    ).toBe(false);
+    expect(
+      isStaffPathAllowed(
+        "ops",
+        ["finance_ops:read", "finance_ops:export"],
+        "/api/finance/operations/export"
+      )
+    ).toBe(true);
     expect(
       getFirstAllowedStaffPath("ops", ["teachers:read", "dashboard:read"])
     ).toBe("/teachers");
+    expect(
+      getFirstAllowedStaffPath("ops", ["finance_ops:read"])
+    ).toBe("/finance/operations");
   });
 });

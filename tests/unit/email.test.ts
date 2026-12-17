@@ -3,6 +3,7 @@ import {
   buildCustomEmailDraft,
   buildGmailComposeUrl,
   buildMailtoUrl,
+  buildPauseReturnReminderDraft,
   buildPaymentReminderDraft,
 } from "@/lib/email/learner-mail";
 
@@ -47,5 +48,22 @@ describe("learner email helpers", () => {
     expect(mailto).not.toContain("+");
     expect(gmail).toContain("https://mail.google.com/mail/?view=cm");
     expect(gmail).toContain("to=a.morales%40bbva-corp.es");
+  });
+
+  it("builds a personalized pause return reminder draft with return date and frozen days", () => {
+    const draft = buildPauseReturnReminderDraft({
+      fullName: "Nadia Mansour",
+      email: "nadia@example.com",
+      planName: "Booster+",
+      pauseUntil: "2026-12-30",
+      frozenDaysLeft: 20,
+      pauseDaysLeft: 0,
+    });
+
+    expect(draft.to).toBe("nadia@example.com");
+    expect(draft.subject).toContain("Resume Reminder");
+    expect(draft.body).toContain("Hello Nadia,");
+    expect(draft.body).toContain("Dec 30, 2026");
+    expect(draft.body).toContain("20 remaining days");
   });
 });

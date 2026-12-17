@@ -8,9 +8,13 @@ export const ALL_PERMISSIONS = [
   "teachers:write",
   "operations:read",
   "operations:write",
+  "operations:export",
   "plans:read",
   "plans:write",
   "finance:read",
+  "finance_ops:read",
+  "finance_ops:write",
+  "finance_ops:export",
   "dashboard:read",
 ] as const;
 
@@ -19,7 +23,6 @@ export type AppPermission = (typeof ALL_PERMISSIONS)[number];
 export const DEFAULT_OPS_PERMISSIONS: readonly AppPermission[] = [
   "learners:read",
   "learners:write",
-  "learners:export",
   "teachers:read",
   "teachers:write",
   "operations:read",
@@ -32,7 +35,7 @@ export interface PermissionMeta {
   key: AppPermission;
   label: string;
   description: string;
-  category: "Operations" | "Finance & Pricing";
+  category: "Operations" | "Exports" | "Finance & Pricing";
 }
 
 export const PERMISSION_CATALOG: readonly PermissionMeta[] = [
@@ -46,12 +49,6 @@ export const PERMISSION_CATALOG: readonly PermissionMeta[] = [
     key: "learners:write",
     label: "Learners (Manage)",
     description: "Add, edit, pause, renew, and delete learners.",
-    category: "Operations",
-  },
-  {
-    key: "learners:export",
-    label: "Export Excel",
-    description: "Download .xlsx exports of learner lists.",
     category: "Operations",
   },
   {
@@ -91,9 +88,39 @@ export const PERMISSION_CATALOG: readonly PermissionMeta[] = [
     category: "Operations",
   },
   {
+    key: "learners:export",
+    label: "Learners — Export Excel",
+    description: "Show Export Excel button on Learners and allow .xlsx downloads.",
+    category: "Exports",
+  },
+  {
+    key: "operations:export",
+    label: "Operations — Export Excel",
+    description: "Show Export Excel button on Operations (Actions Report) and allow .xlsx downloads.",
+    category: "Exports",
+  },
+  {
+    key: "finance_ops:export",
+    label: "Finance Operations — Export Excel",
+    description: "Show Export Excel button on Finance Operations and allow .xlsx downloads.",
+    category: "Exports",
+  },
+  {
     key: "finance:read",
-    label: "Finance (Revenues & Overdue)",
-    description: "View collected revenue, monthly trends, and due completions.",
+    label: "Finance Dashboard (View)",
+    description: "View collected revenue, monthly trends, cashflow, and due completions.",
+    category: "Finance & Pricing",
+  },
+  {
+    key: "finance_ops:read",
+    label: "Finance Operations (View)",
+    description: "View Other Income and Tracked Expenses on /finance/operations.",
+    category: "Finance & Pricing",
+  },
+  {
+    key: "finance_ops:write",
+    label: "Finance Operations (Record & Track)",
+    description: "Record income, track expenses, edit, and delete Finance Operations entries.",
     category: "Finance & Pricing",
   },
   {
@@ -103,6 +130,34 @@ export const PERMISSION_CATALOG: readonly PermissionMeta[] = [
     category: "Finance & Pricing",
   },
 ];
+
+export function canAccessFinanceOperations(
+  permissions: readonly AppPermission[]
+): boolean {
+  return (
+    permissions.includes("finance_ops:read") ||
+    permissions.includes("finance_ops:write")
+  );
+}
+
+export function isStaffPathAllowed(
+  role: AppRole,
+  explicitPermissions: readonly string[] | null | undefined,
+  pathname: string
+): boolean {
+  if (
+    pathname === "/finance/operations" ||
+    pathname.startsWith("/finance/operations/")
+  ) {
+    return (
+      hasPermission(role, explicitPermissions, "finance_ops:read") ||
+      hasPermission(role, explicitPermissions, "finance_ops:write")
+    );
+  }
+  const requiredPerm = getRequiredPermissionForStaffPath(pathname);
+  if (!requiredPerm) return true;
+  return hasPermission(role, explicitPermissions, requiredPerm);
+}
 
 export function resolveEffectivePermissions(
   role: AppRole,
@@ -137,7 +192,8 @@ export function getRequiredPermissionForStaffPath(
   pathname: string
 ): AppPermission | null {
   if (pathname === "/api/learners/export") return "learners:export";
-  if (pathname === "/api/operations/export") return "operations:read";
+  if (pathname === "/api/operations/export") return "operations:export";
+  if (pathname === "/api/finance/operations/export") return "finance_ops:export";
   if (pathname === "/operations" || pathname.startsWith("/operations/")) {
     return "operations:read";
   }
@@ -149,6 +205,12 @@ export function getRequiredPermissionForStaffPath(
   }
   if (pathname === "/plans" || pathname.startsWith("/plans/")) {
     return "plans:read";
+  }
+  if (
+    pathname === "/finance/operations" ||
+    pathname.startsWith("/finance/operations/")
+  ) {
+    return "finance_ops:read";
   }
   if (pathname === "/finance" || pathname.startsWith("/finance/")) {
     return "finance:read";
@@ -175,6 +237,8 @@ export function getFirstAllowedStaffPath(
     { href: "/plans", perm: "plans:read" },
     { href: "/dashboard", perm: "dashboard:read" },
     { href: "/finance", perm: "finance:read" },
+    { href: "/finance/operations", perm: "finance_ops:read" },
+    { href: "/finance/operations", perm: "finance_ops:write" },
   ];
 
   for (const item of candidates) {

@@ -22,6 +22,17 @@ export const learnerFormSchema = z.object({
     .email("Please enter a valid work email address.")
     .max(255)
     .transform((val) => val.toLowerCase()),
+  phoneCountryCode: z.string().trim().max(10).optional().default(""),
+  phoneNumber: z
+    .string()
+    .trim()
+    .max(30, "Phone number is too long.")
+    .refine(
+      (val) => val === "" || /^[0-9+\-\s()]{5,30}$/.test(val),
+      "Please enter a valid phone number."
+    )
+    .optional()
+    .default(""),
   englishLevel: z.enum(CEFR_LEVELS, {
     error: "Please select a CEFR English level.",
   }),
@@ -64,6 +75,28 @@ export const learnerFormSchema = z.object({
     .max(50000000, "Discount exceeds maximum allowed.")
     .optional()
     .default(0),
+  churnedAt: z
+    .string()
+    .regex(isoDateRegex, "Churn date must use YYYY-MM-DD format.")
+    .optional()
+    .nullable(),
+  pausedAt: z
+    .string()
+    .regex(isoDateRegex, "Pause start date must use YYYY-MM-DD format.")
+    .optional()
+    .nullable(),
+  pauseDays: z.coerce
+    .number()
+    .int("Pause duration must be a whole number of days.")
+    .min(1, "Pause duration must be at least 1 day.")
+    .max(730, "Pause duration cannot exceed 730 days.")
+    .optional()
+    .nullable(),
+  pauseUntil: z
+    .string()
+    .regex(isoDateRegex, "Return date must use YYYY-MM-DD format.")
+    .optional()
+    .nullable(),
   notes: z.string().trim().max(2000).optional().default(""),
 }).superRefine((data, ctx) => {
   if (data.discountType === "percent" && (data.discountValue ?? 0) > 100) {
@@ -80,6 +113,64 @@ export type LearnerFormValues = z.infer<typeof learnerFormSchema>;
 export const learnerStatusUpdateSchema = z.object({
   id: safeIdSchema,
   status: z.enum(LEARNER_STATUSES),
+});
+
+export const pauseLearnerSchema = z
+  .object({
+    id: safeIdSchema,
+    pausedAt: z
+      .string()
+      .regex(isoDateRegex, "Pause start date must use YYYY-MM-DD format."),
+    pauseDays: z.coerce
+      .number()
+      .int("Pause duration must be a whole number of days.")
+      .min(1, "Pause duration must be at least 1 day.")
+      .max(730, "Pause duration cannot exceed 730 days.")
+      .optional(),
+    pauseUntil: z
+      .string()
+      .regex(isoDateRegex, "Return date must use YYYY-MM-DD format.")
+      .optional(),
+    note: z.string().trim().max(500).optional().default(""),
+  })
+  .superRefine((data, ctx) => {
+    if (data.pauseUntil && data.pauseUntil <= data.pausedAt) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pauseUntil"],
+        message: "Return date must be after pause start date.",
+      });
+    }
+  });
+
+export const resumeLearnerSchema = z.object({
+  id: safeIdSchema,
+  resumeDate: z
+    .string()
+    .regex(isoDateRegex, "Resume date must use YYYY-MM-DD format."),
+  frozenDaysOverride: z.coerce
+    .number()
+    .int("Frozen days must be a whole number.")
+    .min(-365)
+    .max(730)
+    .optional(),
+  frozenSecondPaymentDaysOverride: z.coerce
+    .number()
+    .int("Frozen installment days must be a whole number.")
+    .min(-365)
+    .max(730)
+    .optional()
+    .nullable(),
+  note: z.string().trim().max(500).optional().default(""),
+});
+
+export const churnLearnerSchema = z.object({
+  id: safeIdSchema,
+  churnDate: z
+    .string()
+    .regex(isoDateRegex, "Churn date must use YYYY-MM-DD format.")
+    .optional(),
+  note: z.string().trim().max(500).optional().default(""),
 });
 
 export const learnerRenewSchema = z

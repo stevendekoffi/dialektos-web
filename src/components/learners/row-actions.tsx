@@ -17,10 +17,7 @@ import {
   UserX,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  changeLearnerStatusAction,
-  deleteLearnerAction,
-} from "@/app/(staff)/learners/actions";
+import { deleteLearnerAction } from "@/app/(staff)/learners/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,10 +38,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { LearnerOverview } from "@/lib/data/types";
-import type { LearnerStatus } from "@/lib/domain/status";
 import {
   buildGmailComposeUrl,
   buildMailtoUrl,
+  buildPauseReturnReminderDraft,
   buildPaymentReminderDraft,
 } from "@/lib/email/learner-mail";
 
@@ -53,6 +50,9 @@ export interface RowActionsProps {
   onEdit: (learner: LearnerOverview) => void;
   onRenew: (learner: LearnerOverview) => void;
   onRecordCompletion: (learner: LearnerOverview) => void;
+  onPause: (learner: LearnerOverview) => void;
+  onResume: (learner: LearnerOverview) => void;
+  onChurn: (learner: LearnerOverview) => void;
   onSendCustomEmail: (learner: LearnerOverview) => void;
 }
 
@@ -61,21 +61,13 @@ export function RowActions({
   onEdit,
   onRenew,
   onRecordCompletion,
+  onPause,
+  onResume,
+  onChurn,
   onSendCustomEmail,
 }: RowActionsProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
   const [isWorking, startTransition] = React.useTransition();
-
-  const handleStatusChange = (nextStatus: LearnerStatus, label: string) => {
-    startTransition(async () => {
-      const result = await changeLearnerStatusAction(learner.id, nextStatus);
-      if (result.ok) {
-        toast.success(`${learner.fullName} marked as ${label}`);
-      } else {
-        toast.error(result.error);
-      }
-    });
-  };
 
   const handleSendPaymentReminder = () => {
     const draft = buildPaymentReminderDraft(learner);
@@ -83,6 +75,21 @@ export function RowActions({
     const gmailUrl = buildGmailComposeUrl(draft);
     window.location.href = mailtoUrl;
     toast.success(`Payment reminder drafted for ${learner.fullName}`, {
+      action: {
+        label: "Open in Gmail",
+        onClick: () => {
+          window.open(gmailUrl, "_blank", "noopener,noreferrer");
+        },
+      },
+    });
+  };
+
+  const handleSendPauseReturnReminder = () => {
+    const draft = buildPauseReturnReminderDraft(learner);
+    const mailtoUrl = buildMailtoUrl(draft);
+    const gmailUrl = buildGmailComposeUrl(draft);
+    window.location.href = mailtoUrl;
+    toast.success(`Pause return reminder drafted for ${learner.fullName}`, {
       action: {
         label: "Open in Gmail",
         onClick: () => {
@@ -135,6 +142,15 @@ export function RowActions({
               Send mail
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
+              {learner.status === "paused" ? (
+                <DropdownMenuItem onSelect={handleSendPauseReturnReminder}>
+                  <BellRing
+                    className="h-4 w-4 text-amber-500"
+                    aria-hidden="true"
+                  />
+                  Send pause return reminder
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem onSelect={handleSendPaymentReminder}>
                 <BellRing
                   className="h-4 w-4 text-rose-500"
@@ -152,21 +168,19 @@ export function RowActions({
           <DropdownMenuSeparator />
 
           {learner.status !== "active" ? (
-            <DropdownMenuItem
-              onSelect={() => handleStatusChange("active", "Active")}
-            >
+            <DropdownMenuItem onSelect={() => onResume(learner)}>
               <PlayCircle
                 className="h-4 w-4 text-emerald-500"
                 aria-hidden="true"
               />
-              Reactivate
+              {learner.status === "paused"
+                ? "Resume from pause"
+                : "Reactivate (return from churn)"}
             </DropdownMenuItem>
           ) : null}
 
-          {learner.status === "active" ? (
-            <DropdownMenuItem
-              onSelect={() => handleStatusChange("paused", "Paused")}
-            >
+          {learner.status !== "paused" ? (
+            <DropdownMenuItem onSelect={() => onPause(learner)}>
               <PauseCircle
                 className="h-4 w-4 text-amber-500"
                 aria-hidden="true"
@@ -176,9 +190,7 @@ export function RowActions({
           ) : null}
 
           {learner.status !== "churn" ? (
-            <DropdownMenuItem
-              onSelect={() => handleStatusChange("churn", "Churn")}
-            >
+            <DropdownMenuItem onSelect={() => onChurn(learner)}>
               <UserX className="h-4 w-4 text-rose-500" aria-hidden="true" />
               Mark as churn
             </DropdownMenuItem>

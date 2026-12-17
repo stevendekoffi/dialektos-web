@@ -35,6 +35,7 @@ export default async function TeacherPortalPage() {
       .from("learners")
       .select("*")
       .eq("teacher_id", teacherRow.id)
+      .neq("status", "churn")
       .order("full_name", { ascending: true }),
   ]);
 

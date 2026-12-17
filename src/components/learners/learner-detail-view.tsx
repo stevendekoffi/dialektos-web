@@ -12,12 +12,18 @@ import {
   ChevronDown,
   GraduationCap,
   Mail,
+  MoreHorizontal,
+  PauseCircle,
   Pencil,
+  Phone,
+  PlayCircle,
   RefreshCw,
   Send,
   TrendingUp,
+  UserX,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ChurnLearnerDialog } from "@/components/learners/churn-learner-dialog";
 import { CountryCell } from "@/components/learners/country-cell";
 import {
   EditTransactionDialog,
@@ -25,9 +31,11 @@ import {
 } from "@/components/learners/edit-transaction-dialog";
 import { LearnerFormDrawer } from "@/components/learners/learner-form";
 import { LevelBadge } from "@/components/learners/level-badge";
+import { PauseLearnerDialog } from "@/components/learners/pause-learner-dialog";
 import { RecordCompletionDialog } from "@/components/learners/record-completion-dialog";
 import { RenewalBadge } from "@/components/learners/renewal-badge";
 import { RenewSubscriptionDialog } from "@/components/learners/renew-subscription-dialog";
+import { ResumeLearnerDialog } from "@/components/learners/resume-learner-dialog";
 import { SendEmailDialog } from "@/components/learners/send-email-dialog";
 import { StatusBadge } from "@/components/learners/status-badge";
 import { Avatar } from "@/components/ui/avatar";
@@ -41,10 +49,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { LearnerDetail, Plan, Teacher } from "@/lib/data/types";
 import { buildLevelProgression } from "@/lib/domain/cefr";
-import { formatAppDate, formatDatesInText } from "@/lib/domain/renewal";
+import { formatPhoneNumber } from "@/lib/domain/phone-codes";
+import {
+  formatAppDate,
+  formatDatesInText,
+  formatPauseCountdownLabel,
+} from "@/lib/domain/renewal";
 import {
   buildGmailComposeUrl,
   buildMailtoUrl,
+  buildPauseReturnReminderDraft,
   buildPaymentReminderDraft,
 } from "@/lib/email/learner-mail";
 
@@ -71,8 +85,16 @@ export function LearnerDetailView({
   const [renewOpen, setRenewOpen] = React.useState(false);
   const [completionOpen, setCompletionOpen] = React.useState(false);
   const [emailOpen, setEmailOpen] = React.useState(false);
+  const [pauseOpen, setPauseOpen] = React.useState(false);
+  const [resumeOpen, setResumeOpen] = React.useState(false);
+  const [churnOpen, setChurnOpen] = React.useState(false);
   const [editingTx, setEditingTx] = React.useState<EditableTransaction | null>(
     null
+  );
+
+  const formattedPhone = formatPhoneNumber(
+    learner.phoneCountryCode,
+    learner.phoneNumber
   );
 
   const levelProgression = React.useMemo(
@@ -100,6 +122,28 @@ export function LearnerDetailView({
     });
   };
 
+  const handleSendPauseReturnReminder = () => {
+    const draft = buildPauseReturnReminderDraft(learner);
+    const mailtoUrl = buildMailtoUrl(draft);
+    const gmailUrl = buildGmailComposeUrl(draft);
+    window.location.href = mailtoUrl;
+    toast.success(`Pause return reminder drafted for ${learner.fullName}`, {
+      action: {
+        label: "Open in Gmail",
+        onClick: () => {
+          window.open(gmailUrl, "_blank", "noopener,noreferrer");
+        },
+      },
+    });
+  };
+
+  const frozenSubDays = Math.max(0, learner.frozenDaysLeft ?? learner.daysLeft ?? 0);
+  const frozen2ndDays =
+    learner.frozenSecondPaymentDaysLeft !== null &&
+    learner.frozenSecondPaymentDaysLeft !== undefined
+      ? Math.max(0, learner.frozenSecondPaymentDaysLeft)
+      : null;
+
   return (
     <div className="space-y-6">
       <div>
@@ -112,22 +156,32 @@ export function LearnerDetailView({
         </Link>
       </div>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-card sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-card lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-center gap-3.5">
           <Avatar name={learner.fullName} size="lg" />
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                 {learner.fullName}
               </h1>
               <StatusBadge status={learner.status} />
               <LevelBadge level={learner.englishLevel} />
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-4 text-sm text-slate-500">
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 sm:text-sm">
               <span className="inline-flex items-center gap-1.5">
                 <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                 {learner.email}
               </span>
+              {formattedPhone ? (
+                <a
+                  href={`tel:${formattedPhone.replace(/\s+/g, "")}`}
+                  className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-600 hover:text-brand hover:underline"
+                >
+                  <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  {formattedPhone}
+                </a>
+              ) : null}
+              <CountryCell countryCode={learner.countryCode} />
               {learner.companyName ? (
                 <span className="inline-flex items-center gap-1.5">
                   <Building2
@@ -137,12 +191,11 @@ export function LearnerDetailView({
                   {learner.companyName}
                 </span>
               ) : null}
-              <CountryCell countryCode={learner.countryCode} />
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary">
@@ -155,6 +208,15 @@ export function LearnerDetailView({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
+              {learner.status === "paused" ? (
+                <DropdownMenuItem onSelect={handleSendPauseReturnReminder}>
+                  <BellRing
+                    className="h-4 w-4 text-amber-500"
+                    aria-hidden="true"
+                  />
+                  Send pause return reminder
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem onSelect={handleSendPaymentReminder}>
                 <BellRing
                   className="h-4 w-4 text-rose-500"
@@ -169,16 +231,6 @@ export function LearnerDetailView({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {learner.pendingCompletionFcfa > 0 ? (
-            <Button variant="secondary" onClick={() => setCompletionOpen(true)}>
-              <CheckCircle2
-                className="h-4 w-4 text-amber-500"
-                aria-hidden="true"
-              />
-              Record completion
-            </Button>
-          ) : null}
-
           <Button variant="secondary" onClick={() => setRenewOpen(true)}>
             <RefreshCw className="h-4 w-4 text-slate-500" aria-hidden="true" />
             Renew subscription
@@ -187,6 +239,58 @@ export function LearnerDetailView({
             <Pencil className="h-4 w-4" aria-hidden="true" />
             Edit learner
           </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="secondary"
+                aria-label="More learner lifecycle actions"
+                className="px-2.5"
+              >
+                <MoreHorizontal
+                  className="h-4 w-4 text-slate-600"
+                  aria-hidden="true"
+                />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              {learner.status !== "active" ? (
+                <DropdownMenuItem onSelect={() => setResumeOpen(true)}>
+                  <PlayCircle
+                    className="h-4 w-4 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                  {learner.status === "paused"
+                    ? "Resume from pause"
+                    : "Reactivate (return from churn)"}
+                </DropdownMenuItem>
+              ) : null}
+              {learner.status !== "paused" ? (
+                <DropdownMenuItem onSelect={() => setPauseOpen(true)}>
+                  <PauseCircle
+                    className="h-4 w-4 text-amber-600"
+                    aria-hidden="true"
+                  />
+                  Pause learner
+                </DropdownMenuItem>
+              ) : null}
+              {learner.status !== "churn" ? (
+                <DropdownMenuItem onSelect={() => setChurnOpen(true)}>
+                  <UserX className="h-4 w-4 text-rose-500" aria-hidden="true" />
+                  Mark as churn
+                </DropdownMenuItem>
+              ) : null}
+              {learner.pendingCompletionFcfa > 0 ? (
+                <DropdownMenuItem onSelect={() => setCompletionOpen(true)}>
+                  <CheckCircle2
+                    className="h-4 w-4 text-amber-500"
+                    aria-hidden="true"
+                  />
+                  Record completion
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -196,6 +300,92 @@ export function LearnerDetailView({
             <h2 className="text-sm font-semibold text-slate-900">
               Current Subscription &amp; History
             </h2>
+
+            {learner.status === "paused" ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs">
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-amber-950">
+                    Paused{" "}
+                    {learner.pausedAt
+                      ? `since ${formatAppDate(learner.pausedAt)}`
+                      : ""}
+                    {learner.pauseDays ? ` (${learner.pauseDays}-day pause)` : ""}
+                  </p>
+                  <p className="text-amber-800">
+                    {frozenSubDays > 0 ? (
+                      <>
+                        <span className="font-mono font-semibold">
+                          {frozenSubDays}
+                        </span>{" "}
+                        subscription {frozenSubDays === 1 ? "day" : "days"}{" "}
+                        frozen until return
+                      </>
+                    ) : (
+                      <>0 subscription days remaining — renewal due upon return</>
+                    )}
+                    {learner.pendingCompletionFcfa > 0 && frozen2ndDays !== null ? (
+                      <>
+                        {" "}
+                        ·{" "}
+                        <span className="font-mono font-semibold">
+                          {frozen2ndDays}d
+                        </span>{" "}
+                        frozen for 2nd installment
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleSendPauseReturnReminder}
+                  >
+                    <BellRing
+                      className="h-3.5 w-3.5 text-amber-600"
+                      aria-hidden="true"
+                    />
+                    Send return reminder
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setResumeOpen(true)}
+                  >
+                    <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Resume learner
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {learner.status === "churn" ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/70 px-4 py-3 text-xs">
+                <div>
+                  <p className="font-semibold text-rose-950">
+                    Churned
+                    {learner.churnedAt
+                      ? ` on ${formatAppDate(learner.churnedAt)}`
+                      : ""}
+                  </p>
+                  <p className="mt-0.5 text-rose-800">
+                    Day countdown stopped. Payment and Operations history remain
+                    preserved.
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setResumeOpen(true)}
+                >
+                  <PlayCircle
+                    className="h-3.5 w-3.5 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                  Reactivate
+                </Button>
+              </div>
+            ) : null}
 
             {learner.pendingCompletionFcfa > 0 ? (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs">
@@ -209,7 +399,11 @@ export function LearnerDetailView({
                       FCFA
                     </span>
                   </p>
-                  {learner.pendingCompletionDueDate ? (
+                  {learner.status === "paused" ? (
+                    <p className="mt-0.5 text-amber-800">
+                      Due date frozen while paused ({frozen2ndDays ?? 30}d remaining upon return)
+                    </p>
+                  ) : learner.pendingCompletionDueDate ? (
                     <p className="mt-0.5 text-amber-800">
                       Due date:{" "}
                       <span className="font-mono">
@@ -239,23 +433,78 @@ export function LearnerDetailView({
                   {learner.planName}
                 </p>
               </div>
-              <div>
-                <p className="text-xs text-slate-500">Next payment</p>
-                <p className="mt-1 font-mono text-sm text-slate-800">
-                  {formatAppDate(learner.nextPaymentDate)}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {learner.nextPaymentType === "completion"
-                    ? `2nd installment (Renewal: ${formatAppDate(learner.renewalDate)})`
-                    : "Subscription renewal"}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Time remaining</p>
-                <div className="mt-1">
-                  <RenewalBadge daysLeft={learner.daysLeft} />
-                </div>
-              </div>
+              {learner.status === "churn" ? (
+                <>
+                  <div>
+                    <p className="text-xs text-slate-500">Churn Date</p>
+                    <p className="mt-1 font-mono text-sm text-slate-800">
+                      {formatAppDate(learner.churnedAt)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Subscription cancelled
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Time remaining</p>
+                    <div className="mt-1">
+                      <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-xs font-medium text-slate-600">
+                        Stopped
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : learner.status === "paused" ? (
+                <>
+                  <div>
+                    <p className="text-xs text-slate-500">Expected return</p>
+                    <p className="mt-1 font-mono text-sm text-slate-800">
+                      {formatAppDate(learner.pauseUntil)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {learner.pauseDays
+                        ? `${learner.pauseDays}-day scheduled pause`
+                        : "Scheduled pause"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Pause status</p>
+                    <div className="mt-1">
+                      <span
+                        className={
+                          (learner.pauseDaysLeft ?? 1) <= 0
+                            ? "inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 font-mono text-xs font-medium text-rose-700"
+                            : "inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-xs font-medium text-amber-700"
+                        }
+                      >
+                        {learner.pauseDaysLeft !== null &&
+                        learner.pauseDaysLeft !== undefined
+                          ? formatPauseCountdownLabel(learner.pauseDaysLeft)
+                          : "Paused"}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="text-xs text-slate-500">Next payment</p>
+                    <p className="mt-1 font-mono text-sm text-slate-800">
+                      {formatAppDate(learner.nextPaymentDate)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {learner.nextPaymentType === "completion"
+                        ? `2nd installment (Renewal: ${formatAppDate(learner.renewalDate)})`
+                        : "Subscription renewal"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Time remaining</p>
+                    <div className="mt-1">
+                      <RenewalBadge daysLeft={learner.daysLeft} />
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="mt-5 overflow-x-auto">
@@ -453,6 +702,20 @@ export function LearnerDetailView({
                   {formatAppDate(learner.enrolledAt)}
                 </dd>
               </div>
+              {learner.status === "churn" && learner.churnedAt ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="inline-flex items-center gap-1.5 text-slate-500">
+                    <UserX
+                      className="h-4 w-4 text-rose-500"
+                      aria-hidden="true"
+                    />
+                    Churn Date
+                  </dt>
+                  <dd className="font-mono text-xs font-medium text-rose-700">
+                    {formatAppDate(learner.churnedAt)}
+                  </dd>
+                </div>
+              ) : null}
               <div className="border-t border-slate-100 pt-3">
                 <dt className="mb-2 inline-flex items-center gap-1.5 text-slate-500">
                   <TrendingUp
@@ -534,6 +797,24 @@ export function LearnerDetailView({
         }}
         transaction={editingTx}
         plans={plans}
+      />
+
+      <PauseLearnerDialog
+        open={pauseOpen}
+        onOpenChange={setPauseOpen}
+        learner={learner}
+      />
+
+      <ResumeLearnerDialog
+        open={resumeOpen}
+        onOpenChange={setResumeOpen}
+        learner={learner}
+      />
+
+      <ChurnLearnerDialog
+        open={churnOpen}
+        onOpenChange={setChurnOpen}
+        learner={learner}
       />
     </div>
   );

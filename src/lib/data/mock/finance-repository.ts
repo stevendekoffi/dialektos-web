@@ -52,6 +52,27 @@ function collectAllTransactions(store: MockStore): FinanceTransaction[] {
       });
     }
   }
+  for (const entry of store.financeOperations) {
+    if (entry.flow !== "income") continue;
+    transactions.push({
+      id: entry.id,
+      learnerId: "",
+      learnerName: entry.counterparty || entry.category,
+      learnerEmail: entry.category,
+      planId: "other-income",
+      planName: entry.category,
+      planSlug: "other-income",
+      kind: "other_income",
+      amountFcfa: entry.amountFcfa,
+      billingDays: 0,
+      date: entry.entryDate.slice(0, 10),
+      renewalDate: entry.entryDate.slice(0, 10),
+      note: entry.note,
+      category: entry.category,
+      counterparty: entry.counterparty,
+      paymentMethod: entry.paymentMethod,
+    });
+  }
   return transactions;
 }
 
@@ -89,6 +110,9 @@ export function createMockFinanceRepository(
           }
         }
       }
+      for (const entry of store.financeOperations) {
+        set.add(entry.entryDate.slice(0, 7));
+      }
       return Array.from(set).sort((a, b) => b.localeCompare(a));
     },
 
@@ -120,6 +144,8 @@ export function createMockFinanceRepository(
       let renewalCount = 0;
       let completionRevenue = 0;
       let completionCount = 0;
+      let otherIncomeRevenue = 0;
+      let otherIncomeCount = 0;
 
       for (const tx of inPeriod) {
         totalRevenue += tx.amountFcfa;
@@ -129,9 +155,25 @@ export function createMockFinanceRepository(
         } else if (tx.kind === "renewal") {
           renewalRevenue += tx.amountFcfa;
           renewalCount += 1;
-        } else {
+        } else if (tx.kind === "completion") {
           completionRevenue += tx.amountFcfa;
           completionCount += 1;
+        } else {
+          otherIncomeRevenue += tx.amountFcfa;
+          otherIncomeCount += 1;
+        }
+      }
+
+      let expenseTotalFcfa = 0;
+      let expenseCount = 0;
+      for (const entry of store.financeOperations) {
+        if (
+          entry.flow === "expense" &&
+          entry.entryDate >= filters.from &&
+          entry.entryDate <= filters.to
+        ) {
+          expenseTotalFcfa += entry.amountFcfa;
+          expenseCount += 1;
         }
       }
 
@@ -157,7 +199,7 @@ export function createMockFinanceRepository(
       const expiredUnpaid: ScheduledRenewalItem[] = [];
 
       for (const learner of store.learners) {
-        if (learner.status === "churn") continue;
+        if (learner.status === "churn" || learner.status === "paused") continue;
         if (
           filters.plan &&
           learner.planSlug !== filters.plan &&
@@ -267,12 +309,19 @@ export function createMockFinanceRepository(
         });
       }
 
+      for (const ym of Array.from(monthMap.keys())) {
+        const pt = monthMap.get(ym);
+        if (pt) pt.otherIncomeRevenue = 0;
+      }
+
       for (const tx of all) {
         const ym = tx.date.slice(0, 7);
         const point = monthMap.get(ym);
         if (!point) continue;
         if (tx.kind === "enrollment") {
           point.enrollmentRevenue += tx.amountFcfa;
+        } else if (tx.kind === "other_income") {
+          point.otherIncomeRevenue = (point.otherIncomeRevenue ?? 0) + tx.amountFcfa;
         } else {
           point.renewalRevenue += tx.amountFcfa;
         }
@@ -290,15 +339,17 @@ export function createMockFinanceRepository(
         });
       }
       for (const tx of inPeriod) {
-        const current = planTotals.get(tx.planId) ?? {
-          planId: tx.planId,
-          planName: tx.planName,
+        const key = tx.kind === "other_income" ? "other-income" : tx.planId;
+        const label = tx.kind === "other_income" ? "Other Income" : tx.planName;
+        const current = planTotals.get(key) ?? {
+          planId: key,
+          planName: label,
           revenue: 0,
           count: 0,
         };
         current.revenue += tx.amountFcfa;
         current.count += 1;
-        planTotals.set(tx.planId, current);
+        planTotals.set(key, current);
       }
 
       return {
@@ -311,6 +362,11 @@ export function createMockFinanceRepository(
         renewalCount,
         completionRevenue,
         completionCount,
+        otherIncomeRevenue,
+        otherIncomeCount,
+        expenseTotalFcfa,
+        expenseCount,
+        netCashflowFcfa: totalRevenue - expenseTotalFcfa,
         dueCompletionsCount: dueCompletions.length,
         dueCompletionsRevenue,
         scheduledRenewals,

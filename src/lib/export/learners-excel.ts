@@ -2,8 +2,10 @@ import ExcelJS from "exceljs";
 import type { LearnerOverview } from "@/lib/data/types";
 import { formatCefrLabel } from "@/lib/domain/cefr";
 import { getCountryName } from "@/lib/domain/countries";
+import { formatPhoneNumber } from "@/lib/domain/phone-codes";
 import {
   formatAppDate,
+  formatPauseCountdownLabel,
   formatRenewalLabel,
   getTodayIsoInParis,
 } from "@/lib/domain/renewal";
@@ -33,15 +35,17 @@ export async function buildLearnersExcelBuffer(
   sheet.columns = [
     { header: "Name", key: "fullName", width: 24 },
     { header: "Email", key: "email", width: 32 },
+    { header: "Phone", key: "phone", width: 20 },
     { header: "Company", key: "companyName", width: 22 },
     { header: "English Level", key: "englishLevel", width: 18 },
     { header: "Subscription Plan", key: "planName", width: 18 },
     { header: "Next Payment Date", key: "nextPaymentDate", width: 17 },
     { header: "Payment Type", key: "nextPaymentType", width: 16 },
-    { header: "Payment Status", key: "renewalLabel", width: 18 },
+    { header: "Payment Status", key: "renewalLabel", width: 20 },
     { header: "Cycle Renewal Date", key: "renewalDate", width: 17 },
     { header: "Country", key: "country", width: 18 },
     { header: "Status", key: "status", width: 12 },
+    { header: "Churn / Pause Return", key: "lifecycleDate", width: 22 },
     { header: "Teacher", key: "teacherName", width: 20 },
     { header: "Enrolled At", key: "enrolledAt", width: 16 },
     { header: "Notes", key: "notes", width: 36 },
@@ -58,19 +62,44 @@ export async function buildLearnersExcelBuffer(
   headerRow.alignment = { vertical: "middle" };
 
   for (const row of rows) {
+    const phone = formatPhoneNumber(row.phoneCountryCode, row.phoneNumber);
+    const paymentStatusLabel =
+      row.status === "churn"
+        ? `Churned ${row.churnedAt ? formatAppDate(row.churnedAt) : ""}`.trim()
+        : row.status === "paused"
+          ? row.pauseDaysLeft !== null && row.pauseDaysLeft !== undefined
+            ? formatPauseCountdownLabel(row.pauseDaysLeft)
+            : `Paused (${row.frozenDaysLeft ?? row.daysLeft}d frozen)`
+          : formatRenewalLabel(row.daysLeft);
+    const lifecycleDate =
+      row.status === "churn" && row.churnedAt
+        ? `Churned: ${formatAppDate(row.churnedAt)}`
+        : row.status === "paused" && row.pauseUntil
+          ? `Return: ${formatAppDate(row.pauseUntil)}`
+          : "";
+
     sheet.addRow({
       fullName: sanitizeExcelCell(row.fullName),
       email: sanitizeExcelCell(row.email),
+      phone: sanitizeExcelCell(phone),
       companyName: sanitizeExcelCell(row.companyName ?? ""),
       englishLevel: formatCefrLabel(row.englishLevel),
       planName: sanitizeExcelCell(row.planName),
-      nextPaymentDate: formatAppDate(row.nextPaymentDate),
+      nextPaymentDate:
+        row.status === "churn" ? "—" : formatAppDate(row.nextPaymentDate),
       nextPaymentType:
-        row.nextPaymentType === "completion" ? "2nd Installment" : "Renewal",
-      renewalLabel: formatRenewalLabel(row.daysLeft),
+        row.status === "churn"
+          ? "Cancelled"
+          : row.status === "paused"
+            ? "Frozen"
+            : row.nextPaymentType === "completion"
+              ? "2nd Installment"
+              : "Renewal",
+      renewalLabel: paymentStatusLabel,
       renewalDate: formatAppDate(row.renewalDate),
       country: `${getCountryName(row.countryCode)} (${row.countryCode})`,
       status: LEARNER_STATUS_LABELS[row.status],
+      lifecycleDate,
       teacherName: sanitizeExcelCell(row.teacherName ?? ""),
       enrolledAt: formatAppDate(row.enrolledAt),
       notes: sanitizeExcelCell(row.notes),

@@ -5,11 +5,14 @@ import { Download, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
+import { ChurnLearnerDialog } from "@/components/learners/churn-learner-dialog";
 import { LearnerFormDrawer } from "@/components/learners/learner-form";
 import { LearnersFilters } from "@/components/learners/learners-filters";
 import { LearnersTable } from "@/components/learners/learners-table";
+import { PauseLearnerDialog } from "@/components/learners/pause-learner-dialog";
 import { RecordCompletionDialog } from "@/components/learners/record-completion-dialog";
 import { RenewSubscriptionDialog } from "@/components/learners/renew-subscription-dialog";
+import { ResumeLearnerDialog } from "@/components/learners/resume-learner-dialog";
 import { SendEmailDialog } from "@/components/learners/send-email-dialog";
 import { Button } from "@/components/ui/button";
 import type {
@@ -28,6 +31,7 @@ export interface LearnersWorkspaceProps {
   filters: LearnerFilters;
   plans: Plan[];
   teachers: Teacher[];
+  canExport?: boolean;
 }
 
 export function LearnersWorkspace({
@@ -35,6 +39,7 @@ export function LearnersWorkspace({
   filters,
   plans,
   teachers,
+  canExport = false,
 }: LearnersWorkspaceProps) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -48,6 +53,15 @@ export function LearnersWorkspace({
     React.useState<LearnerOverview | null>(null);
   const [emailDialogOpen, setEmailDialogOpen] = React.useState(false);
   const [emailingLearner, setEmailingLearner] =
+    React.useState<LearnerOverview | null>(null);
+  const [pauseDialogOpen, setPauseDialogOpen] = React.useState(false);
+  const [pausingLearner, setPausingLearner] =
+    React.useState<LearnerOverview | null>(null);
+  const [resumeDialogOpen, setResumeDialogOpen] = React.useState(false);
+  const [resumingLearner, setResumingLearner] =
+    React.useState<LearnerOverview | null>(null);
+  const [churnDialogOpen, setChurnDialogOpen] = React.useState(false);
+  const [churningLearner, setChurningLearner] =
     React.useState<LearnerOverview | null>(null);
   const [isExporting, setIsExporting] = React.useState(false);
 
@@ -129,6 +143,21 @@ export function LearnersWorkspace({
     setEmailDialogOpen(true);
   };
 
+  const handleOpenPause = (learner: LearnerOverview) => {
+    setPausingLearner(learner);
+    setPauseDialogOpen(true);
+  };
+
+  const handleOpenResume = (learner: LearnerOverview) => {
+    setResumingLearner(learner);
+    setResumeDialogOpen(true);
+  };
+
+  const handleOpenChurn = (learner: LearnerOverview) => {
+    setChurningLearner(learner);
+    setChurnDialogOpen(true);
+  };
+
   const handleResetFilters = () => {
     router.push("/learners");
   };
@@ -140,14 +169,16 @@ export function LearnersWorkspace({
         description="Directory of enrolled English learners, CEFR proficiency levels, subscription plans, and account statuses."
         actions={
           <>
-            <Button
-              variant="secondary"
-              onClick={handleExportExcel}
-              disabled={isExporting}
-            >
-              <Download className="h-4 w-4 text-slate-500" aria-hidden="true" />
-              {isExporting ? "Exporting..." : "Export Excel"}
-            </Button>
+            {canExport ? (
+              <Button
+                variant="secondary"
+                onClick={handleExportExcel}
+                disabled={isExporting}
+              >
+                <Download className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                {isExporting ? "Exporting..." : "Export Excel"}
+              </Button>
+            ) : null}
             <Button variant="primary" onClick={handleOpenAdd}>
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               Add learner
@@ -169,6 +200,9 @@ export function LearnersWorkspace({
         onEditLearner={handleOpenEdit}
         onRenewLearner={handleOpenRenew}
         onRecordCompletion={handleOpenCompletion}
+        onPauseLearner={handleOpenPause}
+        onResumeLearner={handleOpenResume}
+        onChurnLearner={handleOpenChurn}
         onSendCustomEmail={handleOpenSendCustomEmail}
         onAddLearner={handleOpenAdd}
         onResetFilters={handleResetFilters}
@@ -193,6 +227,24 @@ export function LearnersWorkspace({
         open={completionDialogOpen}
         onOpenChange={setCompletionDialogOpen}
         learner={completingLearner}
+      />
+
+      <PauseLearnerDialog
+        open={pauseDialogOpen}
+        onOpenChange={setPauseDialogOpen}
+        learner={pausingLearner}
+      />
+
+      <ResumeLearnerDialog
+        open={resumeDialogOpen}
+        onOpenChange={setResumeDialogOpen}
+        learner={resumingLearner}
+      />
+
+      <ChurnLearnerDialog
+        open={churnDialogOpen}
+        onOpenChange={setChurnDialogOpen}
+        learner={churningLearner}
       />
 
       <SendEmailDialog

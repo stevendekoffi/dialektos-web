@@ -77,6 +77,47 @@ export function buildPaymentReminderDraft(
   };
 }
 
+export function buildPauseReturnReminderDraft(
+  learner: Pick<
+    LearnerOverview,
+    "fullName" | "email" | "planName" | "pauseUntil" | "frozenDaysLeft" | "pauseDaysLeft"
+  >
+): EmailDraft {
+  const firstName = learner.fullName.trim().split(/\s+/)[0] || learner.fullName;
+  const returnDateText = learner.pauseUntil
+    ? formatAppDate(learner.pauseUntil)
+    : "soon";
+  const frozenDays = learner.frozenDaysLeft ?? 0;
+  const frozenPhrase =
+    frozenDays > 0
+      ? `Your ${frozenDays} remaining ${frozenDays === 1 ? "day" : "days"} on the ${learner.planName} plan are frozen and ready as soon as you resume.`
+      : `Your ${learner.planName} subscription schedule is ready to resume whenever you return.`;
+
+  const isDueOrPast = (learner.pauseDaysLeft ?? 0) <= 0;
+  const introLine = isDueOrPast
+    ? `Your scheduled pause period ended on ${returnDateText}, and we would love to welcome you back to your English coaching sessions.`
+    : `This is a friendly reminder that your scheduled pause period is ending on ${returnDateText}.`;
+
+  return {
+    to: learner.email,
+    subject: `Dialektos — Welcome Back & Resume Reminder (${learner.planName} Plan)`,
+    body: [
+      `Hello ${firstName},`,
+      "",
+      `We hope you are doing well!`,
+      "",
+      introLine,
+      frozenPhrase,
+      "",
+      `Please reply with your preferred time slots so we can reactivate your track and book your next sessions.`,
+      "",
+      `Best regards,`,
+      `Dialektos Team`,
+      `L&D Operations — Dialektos`,
+    ].join("\n"),
+  };
+}
+
 export function buildCustomEmailDraft(
   learner: Pick<LearnerOverview, "fullName" | "email" | "planName">
 ): EmailDraft {

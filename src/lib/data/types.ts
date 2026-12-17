@@ -1,8 +1,10 @@
 import type { CefrLevel } from "@/lib/domain/cefr";
+import type { FinanceOperationFlow } from "@/lib/domain/finance-ops";
 import type { ActionTaskType, CallSubtype } from "@/lib/domain/operations";
 import type { DiscountType, PaymentMethod } from "@/lib/domain/payment-methods";
 import type { LearnerStatus, SubscriptionStatus } from "@/lib/domain/status";
 import type { LearnerFilters } from "@/lib/validation/filters";
+import type { FinanceOperationFilters } from "@/lib/validation/finance";
 import type { OperationFilters } from "@/lib/validation/operations";
 import type { TeacherFilters, TeacherStatus } from "@/lib/validation/teacher";
 
@@ -95,6 +97,8 @@ export interface LearnerOverview {
   profileId: string | null;
   fullName: string;
   email: string;
+  phoneCountryCode?: string;
+  phoneNumber?: string;
   companyId: string | null;
   companyName: string | null;
   countryCode: string;
@@ -112,6 +116,13 @@ export interface LearnerOverview {
   pendingCompletionFcfa: number;
   pendingCompletionDueDate: string | null;
   enrolledAt: string;
+  churnedAt?: string | null;
+  pausedAt?: string | null;
+  pauseDays?: number | null;
+  pauseUntil?: string | null;
+  frozenDaysLeft?: number | null;
+  frozenSecondPaymentDaysLeft?: number | null;
+  pauseDaysLeft?: number | null;
   notes: string;
   createdAt: string;
   updatedAt: string;
@@ -142,6 +153,8 @@ export interface PaginatedResult<T> {
 export interface CreateLearnerInput {
   fullName: string;
   email: string;
+  phoneCountryCode?: string;
+  phoneNumber?: string;
   englishLevel: CefrLevel;
   planId: string;
   countryCode: string;
@@ -155,10 +168,33 @@ export interface CreateLearnerInput {
   secondPaymentDueDate?: string | null;
   discountType?: DiscountType;
   discountValue?: number;
+  churnedAt?: string | null;
+  pausedAt?: string | null;
+  pauseDays?: number | null;
+  pauseUntil?: string | null;
   notes?: string;
 }
 
 export type UpdateLearnerInput = Partial<CreateLearnerInput>;
+
+export interface PauseLearnerInput {
+  pausedAt?: string;
+  pauseDays?: number;
+  pauseUntil?: string;
+  note?: string;
+}
+
+export interface ResumeLearnerInput {
+  resumeDate?: string;
+  frozenDaysOverride?: number;
+  frozenSecondPaymentDaysOverride?: number | null;
+  note?: string;
+}
+
+export interface ChurnLearnerInput {
+  churnDate?: string;
+  note?: string;
+}
 
 export interface RenewSubscriptionInput {
   days: number;
@@ -206,7 +242,7 @@ export interface FinanceTransaction {
   planId: string;
   planName: string;
   planSlug: string;
-  kind: SubscriptionKind;
+  kind: SubscriptionKind | "other_income";
   paymentMode?: PaymentMode;
   amountFcfa: number;
   remainingAmountFcfa?: number;
@@ -219,6 +255,9 @@ export interface FinanceTransaction {
   date: string; // YYYY-MM-DD (startDate)
   renewalDate: string;
   note?: string;
+  category?: string;
+  counterparty?: string;
+  paymentMethod?: string;
 }
 
 export interface MonthlyFinancePoint {
@@ -226,6 +265,7 @@ export interface MonthlyFinancePoint {
   label: string; // e.g. "Dec 2026"
   enrollmentRevenue: number;
   renewalRevenue: number;
+  otherIncomeRevenue?: number;
   totalRevenue: number;
   transactionCount: number;
 }
@@ -261,6 +301,11 @@ export interface FinanceSummary {
   renewalCount: number;
   completionRevenue: number;
   completionCount: number;
+  otherIncomeRevenue: number;
+  otherIncomeCount: number;
+  expenseTotalFcfa: number;
+  expenseCount: number;
+  netCashflowFcfa: number;
   dueCompletionsCount: number;
   dueCompletionsRevenue: number;
   scheduledRenewals: ScheduledRenewalItem[];
@@ -272,6 +317,60 @@ export interface FinanceSummary {
   transactions: FinanceTransaction[];
   monthlyTrend: MonthlyFinancePoint[];
   planBreakdown: PlanRevenueBreakdown[];
+}
+
+export interface FinanceOperationEntry {
+  id: string;
+  flow: FinanceOperationFlow;
+  category: string;
+  amountFcfa: number;
+  entryDate: string;
+  counterparty: string;
+  paymentMethod: string;
+  note: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateFinanceOperationInput {
+  flow: FinanceOperationFlow;
+  category: string;
+  amountFcfa: number;
+  entryDate: string;
+  counterparty?: string;
+  paymentMethod?: string;
+  note?: string;
+}
+
+export type UpdateFinanceOperationInput = Partial<CreateFinanceOperationInput>;
+
+export interface FinanceOperationsListResult {
+  items: FinanceOperationEntry[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
+  incomeTotalFcfa: number;
+  expenseTotalFcfa: number;
+  categories: string[];
+}
+
+export interface FinanceOperationsRepository {
+  list(filters: FinanceOperationFilters): Promise<FinanceOperationsListResult>;
+  listAvailablePeriods(): Promise<{ years: string[]; months: string[] }>;
+  exportRows(
+    filters: Omit<FinanceOperationFilters, "page" | "size">
+  ): Promise<FinanceOperationEntry[]>;
+  create(
+    input: CreateFinanceOperationInput,
+    actorName?: string
+  ): Promise<FinanceOperationEntry>;
+  update(
+    id: string,
+    input: UpdateFinanceOperationInput
+  ): Promise<FinanceOperationEntry>;
+  remove(id: string): Promise<void>;
 }
 
 export interface CreateTeacherInput {
@@ -315,6 +414,21 @@ export interface LearnerRepository {
   changeStatus(
     id: string,
     status: LearnerStatus,
+    actorName?: string
+  ): Promise<LearnerOverview>;
+  pauseLearner(
+    id: string,
+    input: PauseLearnerInput,
+    actorName?: string
+  ): Promise<LearnerOverview>;
+  resumeLearner(
+    id: string,
+    input: ResumeLearnerInput,
+    actorName?: string
+  ): Promise<LearnerOverview>;
+  churnLearner(
+    id: string,
+    input: ChurnLearnerInput,
     actorName?: string
   ): Promise<LearnerOverview>;
   renewSubscription(

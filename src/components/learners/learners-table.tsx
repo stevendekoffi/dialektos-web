@@ -27,7 +27,10 @@ import { RowActions } from "@/components/learners/row-actions";
 import { StatusBadge } from "@/components/learners/status-badge";
 import { useUpdateSearchParams } from "@/hooks/use-update-search-params";
 import type { LearnerOverview, PaginatedResult } from "@/lib/data/types";
-import { formatAppDate } from "@/lib/domain/renewal";
+import {
+  formatAppDate,
+  formatPauseCountdownLabel,
+} from "@/lib/domain/renewal";
 import {
   formatSortParam,
   type LearnerFilters,
@@ -41,9 +44,65 @@ export interface LearnersTableProps {
   onEditLearner: (learner: LearnerOverview) => void;
   onRenewLearner: (learner: LearnerOverview) => void;
   onRecordCompletion: (learner: LearnerOverview) => void;
+  onPauseLearner: (learner: LearnerOverview) => void;
+  onResumeLearner: (learner: LearnerOverview) => void;
+  onChurnLearner: (learner: LearnerOverview) => void;
   onSendCustomEmail: (learner: LearnerOverview) => void;
   onAddLearner: () => void;
   onResetFilters: () => void;
+}
+
+function NextPaymentCell({ learner }: { learner: LearnerOverview }) {
+  if (learner.status === "churn") {
+    return (
+      <div className="space-y-0.5">
+        <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+          Churned
+        </span>
+        {learner.churnedAt ? (
+          <p className="font-mono text-[11px] text-slate-400">
+            {formatAppDate(learner.churnedAt)}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (learner.status === "paused") {
+    const pauseLeft = learner.pauseDaysLeft;
+    const isDue = pauseLeft !== null && pauseLeft !== undefined && pauseLeft <= 0;
+    const label =
+      pauseLeft !== null && pauseLeft !== undefined
+        ? formatPauseCountdownLabel(pauseLeft)
+        : "Paused";
+
+    return (
+      <div className="space-y-0.5">
+        <span
+          className={
+            isDue
+              ? "inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-medium text-rose-700"
+              : "inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-700"
+          }
+        >
+          {label}
+        </span>
+        <p className="font-mono text-[11px] text-slate-400">
+          {learner.pauseUntil ? `Return: ${formatAppDate(learner.pauseUntil)}` : "Paused"}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      <RenewalBadge daysLeft={learner.daysLeft} />
+      <p className="font-mono text-[11px] text-slate-400">
+        {formatAppDate(learner.nextPaymentDate)}
+        {learner.nextPaymentType === "completion" ? " · 2nd installment" : ""}
+      </p>
+    </div>
+  );
 }
 
 interface ColumnDef {
@@ -67,6 +126,9 @@ export function LearnersTable({
   onEditLearner,
   onRenewLearner,
   onRecordCompletion,
+  onPauseLearner,
+  onResumeLearner,
+  onChurnLearner,
   onSendCustomEmail,
   onAddLearner,
   onResetFilters,
@@ -212,15 +274,7 @@ export function LearnersTable({
                       {learner.planName}
                     </TableCell>
                     <TableCell>
-                      <div className="space-y-1">
-                        <RenewalBadge daysLeft={learner.daysLeft} />
-                        <p className="font-mono text-[11px] text-slate-400">
-                          {formatAppDate(learner.nextPaymentDate)}
-                          {learner.nextPaymentType === "completion"
-                            ? " · 2nd installment"
-                            : ""}
-                        </p>
-                      </div>
+                      <NextPaymentCell learner={learner} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-xs text-slate-600">
                       {formatAppDate(learner.enrolledAt)}
@@ -234,6 +288,9 @@ export function LearnersTable({
                         onEdit={onEditLearner}
                         onRenew={onRenewLearner}
                         onRecordCompletion={onRecordCompletion}
+                        onPause={onPauseLearner}
+                        onResume={onResumeLearner}
+                        onChurn={onChurnLearner}
                         onSendCustomEmail={onSendCustomEmail}
                       />
                     </TableCell>
@@ -269,6 +326,9 @@ export function LearnersTable({
                       onEdit={onEditLearner}
                       onRenew={onRenewLearner}
                       onRecordCompletion={onRecordCompletion}
+                      onPause={onPauseLearner}
+                      onResume={onResumeLearner}
+                      onChurn={onChurnLearner}
                       onSendCustomEmail={onSendCustomEmail}
                     />
                   </div>
@@ -288,15 +348,15 @@ export function LearnersTable({
                     </div>
                   </div>
                   <div>
-                    <p className="text-[11px] text-slate-400">Next Payment</p>
-                    <div className="mt-0.5 space-y-0.5">
-                      <RenewalBadge daysLeft={learner.daysLeft} />
-                      <p className="font-mono text-[10px] text-slate-500">
-                        {formatAppDate(learner.nextPaymentDate)}
-                        {learner.nextPaymentType === "completion"
-                          ? " · 2nd inst."
-                          : ""}
-                      </p>
+                    <p className="text-[11px] text-slate-400">
+                      {learner.status === "churn"
+                        ? "Churn date"
+                        : learner.status === "paused"
+                          ? "Pause return"
+                          : "Next Payment"}
+                    </p>
+                    <div className="mt-0.5">
+                      <NextPaymentCell learner={learner} />
                     </div>
                   </div>
                   <div>

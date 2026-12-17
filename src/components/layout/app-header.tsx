@@ -15,7 +15,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { AppRole } from "@/lib/auth/paths";
-import type { AppPermission } from "@/lib/auth/permissions";
+import {
+  canAccessFinanceOperations,
+  type AppPermission,
+} from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS: ReadonlyArray<{
@@ -78,7 +81,18 @@ export function AppHeader({ user }: { user?: HeaderUser }) {
   const visibleLinks = React.useMemo(() => {
     if (!userPermissions) return NAV_LINKS;
     const permSet = new Set(userPermissions);
-    return NAV_LINKS.filter((item) => permSet.has(item.permission));
+    return NAV_LINKS.flatMap((item) => {
+      if (item.href === "/finance") {
+        if (permSet.has("finance:read")) {
+          return [item];
+        }
+        if (canAccessFinanceOperations(userPermissions)) {
+          return [{ ...item, href: "/finance/operations" }];
+        }
+        return [];
+      }
+      return permSet.has(item.permission) ? [item] : [];
+    });
   }, [userPermissions]);
 
   const homeHref = visibleLinks[0]?.href ?? "/settings";
@@ -108,8 +122,11 @@ export function AppHeader({ user }: { user?: HeaderUser }) {
           <DialektosLogo href={homeHref} />
           <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
             {visibleLinks.map((item) => {
-              const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const isFinanceNav =
+                item.href === "/finance" || item.href === "/finance/operations";
+              const isActive = isFinanceNav
+                ? pathname === "/finance" || pathname.startsWith("/finance/")
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
@@ -201,8 +218,11 @@ export function AppHeader({ user }: { user?: HeaderUser }) {
         >
           <ul className="space-y-1">
             {visibleLinks.map((item) => {
-              const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const isFinanceNav =
+                item.href === "/finance" || item.href === "/finance/operations";
+              const isActive = isFinanceNav
+                ? pathname === "/finance" || pathname.startsWith("/finance/")
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <li key={item.href}>
                   <Link

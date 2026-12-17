@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
-  variant?: "neutral" | "success" | "warning" | "danger" | "mono";
+  variant?: "neutral" | "success" | "warning" | "danger" | "mono" | "violet";
 }
 
 export function Badge({
@@ -24,6 +24,8 @@ export function Badge({
           "rounded-full border-amber-200/90 bg-amber-50 px-2.5 py-1 text-amber-700",
         variant === "danger" &&
           "rounded-full border-rose-200/90 bg-rose-50 px-2.5 py-1 text-rose-700",
+        variant === "violet" &&
+          "rounded-full border-violet-200/90 bg-violet-50 px-2.5 py-1 text-violet-700",
         className
       )}
       {...props}

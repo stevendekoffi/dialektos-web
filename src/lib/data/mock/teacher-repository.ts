@@ -114,7 +114,11 @@ export function createMockTeacherRepository(
       });
 
       const assignedLearners: LearnerOverview[] = store.learners
-        .filter((l) => teacher.classesTaught.includes(l.englishLevel))
+        .filter(
+          (l) =>
+            l.status !== "churn" &&
+            teacher.classesTaught.includes(l.englishLevel)
+        )
         .map((l) => ({
           ...l,
           daysLeft: getDaysLeft(l.renewalDate),

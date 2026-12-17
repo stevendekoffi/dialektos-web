@@ -10,9 +10,10 @@ import {
   type AppRole,
 } from "@/lib/auth/paths";
 import {
+  canAccessFinanceOperations,
   getFirstAllowedStaffPath,
-  getRequiredPermissionForStaffPath,
-  hasPermission,
+  isStaffPathAllowed,
+  resolveEffectivePermissions,
 } from "@/lib/auth/permissions";
 
 function withCookies(source: NextResponse, target: NextResponse): NextResponse {
@@ -124,11 +125,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   }
 
   if (isStaffRole(role)) {
-    const requiredPerm = getRequiredPermissionForStaffPath(pathname);
-    if (
-      requiredPerm &&
-      !hasPermission(role, explicitPermissions, requiredPerm)
-    ) {
+    if (!isStaffPathAllowed(role, explicitPermissions, pathname)) {
       if (pathname.startsWith("/api/")) {
         return withCookies(
           supabaseResponse,
@@ -136,8 +133,16 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
         );
       }
 
+      const effectivePerms = resolveEffectivePermissions(
+        role,
+        explicitPermissions
+      );
       const targetUrl = request.nextUrl.clone();
-      targetUrl.pathname = defaultRoute;
+      targetUrl.pathname =
+        (pathname === "/finance" || pathname.startsWith("/finance/")) &&
+        canAccessFinanceOperations(effectivePerms)
+          ? "/finance/operations"
+          : defaultRoute;
       targetUrl.search = "";
       return withCookies(supabaseResponse, NextResponse.redirect(targetUrl));
     }

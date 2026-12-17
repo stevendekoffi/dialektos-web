@@ -6,6 +6,7 @@ import { format, parseISO } from "date-fns";
 import {
   AlertCircle,
   ArrowDownRight,
+  ArrowRight,
   ArrowUpRight,
   BellRing,
   Calendar,
@@ -14,6 +15,7 @@ import {
   Clock,
   Minus,
   Pencil,
+  ReceiptText,
   RefreshCw,
   UserPlus,
   Wallet,
@@ -69,6 +71,7 @@ export interface FinanceWorkspaceProps {
   availableMonths: string[];
   plans: Plan[];
   canEditTransactions?: boolean;
+  canAccessFinOps?: boolean;
 }
 
 export function FinanceWorkspace({
@@ -77,6 +80,7 @@ export function FinanceWorkspace({
   availableMonths,
   plans,
   canEditTransactions = true,
+  canAccessFinOps = false,
 }: FinanceWorkspaceProps) {
   const { updateParams } = useUpdateSearchParams();
   const [completingItem, setCompletingItem] =
@@ -85,6 +89,7 @@ export function FinanceWorkspace({
   const [editingTx, setEditingTx] = React.useState<EditableTransaction | null>(
     null
   );
+  const [showCashflow, setShowCashflow] = React.useState(false);
 
   const maxMonthlyRevenue = Math.max(
     1,
@@ -143,6 +148,21 @@ export function FinanceWorkspace({
       <PageHeader
         title="Finance"
         description={`Revenue tracking (${formatAppDate(filters.from)} to ${formatAppDate(filters.to)}) across enrollments, renewals, installment completions, and overdue unpaid accounts in FCFA.`}
+        actions={
+          canAccessFinOps ? (
+            <Link
+              href="/finance/operations"
+              className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-card transition-colors hover:bg-slate-50 hover:text-slate-900"
+            >
+              <ReceiptText
+                className="h-4 w-4 text-slate-500"
+                aria-hidden="true"
+              />
+              Finance Operations
+              <ArrowRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            </Link>
+          ) : undefined
+        }
       />
 
       {/* Period & Breakdown Filters */}
@@ -234,6 +254,7 @@ export function FinanceWorkspace({
                 <SelectItem value="enrollment">New enrollments</SelectItem>
                 <SelectItem value="renewal">Renewals</SelectItem>
                 <SelectItem value="completion">Completions</SelectItem>
+                <SelectItem value="other_income">Other income</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -266,17 +287,29 @@ export function FinanceWorkspace({
           </div>
         </div>
 
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
-          <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-          <span>
-            Showing period{" "}
-            <strong className="font-mono text-slate-700">{filters.from}</strong>{" "}
-            to{" "}
-            <strong className="font-mono text-slate-700">{filters.to}</strong> (
-            {summary.transactions.length}{" "}
-            {summary.transactions.length === 1 ? "transaction" : "transactions"})
-          </span>
-        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-1.5 text-xs text-slate-500">
+            <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            <span>
+              Showing period{" "}
+              <strong className="font-mono text-slate-700">{filters.from}</strong>{" "}
+              to{" "}
+              <strong className="font-mono text-slate-700">{filters.to}</strong> (
+              {summary.transactions.length}{" "}
+              {summary.transactions.length === 1 ? "transaction" : "transactions"})
+            </span>
+          </p>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100">
+            <input
+              type="checkbox"
+              checked={showCashflow}
+              onChange={(e) => setShowCashflow(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-brand focus:ring-brand"
+            />
+            <span>Show expenses &amp; net cashflow</span>
+          </label>
+        </div>
       </section>
 
       {/* KPI Cards — Due Completions replaces Avg. Transaction */}
@@ -291,6 +324,15 @@ export function FinanceWorkspace({
           <p className="mt-2 font-mono text-xl font-bold text-slate-900">
             {formatFcfa(summary.totalRevenue)}
           </p>
+          {summary.otherIncomeRevenue > 0 ? (
+            <p className="mt-1 text-[11px] text-slate-500">
+              Incl.{" "}
+              <span className="font-mono font-medium text-slate-700">
+                {formatFcfa(summary.otherIncomeRevenue)}
+              </span>{" "}
+              other income
+            </p>
+          ) : null}
           <div className="mt-2 flex items-center gap-1 text-xs">
             {summary.revenueChangePct === null ? (
               <span className="inline-flex items-center gap-1 text-slate-400">
@@ -394,6 +436,47 @@ export function FinanceWorkspace({
           </p>
         </div>
       </div>
+
+      {showCashflow ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-xs shadow-card">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div>
+              <span className="text-slate-500">Other Income: </span>
+              <span className="font-mono font-semibold text-emerald-700">
+                +{formatFcfa(summary.otherIncomeRevenue)}
+              </span>
+              <span className="ml-1 text-slate-400">
+                ({summary.otherIncomeCount})
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500">Tracked Expenses: </span>
+              <span className="font-mono font-semibold text-rose-700">
+                -{formatFcfa(summary.expenseTotalFcfa)}
+              </span>
+              <span className="ml-1 text-slate-400">
+                ({summary.expenseCount})
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
+            <span className="font-medium text-slate-600">
+              Net Cashflow (Collected − Expenses):
+            </span>
+            <span
+              className={cn(
+                "font-mono text-sm font-bold",
+                summary.netCashflowFcfa >= 0
+                  ? "text-emerald-700"
+                  : "text-rose-700"
+              )}
+            >
+              {summary.netCashflowFcfa >= 0 ? "+" : ""}
+              {formatFcfa(summary.netCashflowFcfa)}
+            </span>
+          </div>
+        </div>
+      ) : null}
 
       {/* Scheduled Renewals and Completions + Expired Unpaid Panels */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -622,7 +705,7 @@ export function FinanceWorkspace({
                 completions, and unpaid accounts.
               </p>
             </div>
-            <div className="flex items-center gap-4 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm bg-brand" />
                 Enrollments
@@ -630,6 +713,10 @@ export function FinanceWorkspace({
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
                 Renewals &amp; Completions
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-violet-500" />
+                Other Income
               </span>
             </div>
           </div>
@@ -639,13 +726,21 @@ export function FinanceWorkspace({
               const totalPct = Math.round(
                 (point.totalRevenue / maxMonthlyRevenue) * 100
               );
+              const isSelectedMonth = filters.month === point.month;
+
+              const otherPct =
+                point.totalRevenue > 0
+                  ? Math.round(
+                      ((point.otherIncomeRevenue ?? 0) / point.totalRevenue) * 100
+                    )
+                  : 0;
               const enrollShare =
                 point.totalRevenue > 0
                   ? Math.round(
                       (point.enrollmentRevenue / point.totalRevenue) * 100
                     )
                   : 0;
-              const isSelectedMonth = filters.month === point.month;
+              const renewShare = Math.max(0, 100 - enrollShare - otherPct);
 
               return (
                 <button
@@ -672,9 +767,15 @@ export function FinanceWorkspace({
                         height: `${point.totalRevenue > 0 ? Math.max(8, totalPct) : 0}%`,
                       }}
                     >
+                      {otherPct > 0 ? (
+                        <div
+                          className="w-full bg-violet-500"
+                          style={{ height: `${otherPct}%` }}
+                        />
+                      ) : null}
                       <div
                         className="w-full bg-emerald-500"
-                        style={{ height: `${100 - enrollShare}%` }}
+                        style={{ height: `${renewShare}%` }}
                       />
                       <div
                         className="w-full bg-brand"
@@ -761,7 +862,7 @@ export function FinanceWorkspace({
                     Date
                   </th>
                   <th scope="col" className="px-5 py-3 font-medium">
-                    Learner
+                    Learner / Source
                   </th>
                   <th scope="col" className="px-5 py-3 font-medium">
                     Type
@@ -789,13 +890,28 @@ export function FinanceWorkspace({
                       {formatAppDate(tx.date)}
                     </td>
                     <td className="px-5 py-3">
-                      <Link
-                        href={`/learners/${tx.learnerId}`}
-                        className="font-medium text-slate-900 hover:text-brand hover:underline"
-                      >
-                        {tx.learnerName}
-                      </Link>
-                      <p className="text-xs text-slate-500">{tx.learnerEmail}</p>
+                      {tx.kind === "other_income" ? (
+                        <div>
+                          <p className="font-medium text-slate-900">
+                            {tx.counterparty || tx.category || "Other Income"}
+                          </p>
+                          {tx.note ? (
+                            <p className="text-xs text-slate-500">{tx.note}</p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <>
+                          <Link
+                            href={`/learners/${tx.learnerId}`}
+                            className="font-medium text-slate-900 hover:text-brand hover:underline"
+                          >
+                            {tx.learnerName}
+                          </Link>
+                          <p className="text-xs text-slate-500">
+                            {tx.learnerEmail}
+                          </p>
+                        </>
+                      )}
                     </td>
                     <td className="px-5 py-3">
                       <Badge
@@ -804,53 +920,73 @@ export function FinanceWorkspace({
                             ? "neutral"
                             : tx.kind === "completion"
                               ? "warning"
-                              : "success"
+                              : tx.kind === "other_income"
+                                ? "violet"
+                                : "success"
                         }
                       >
                         {tx.kind === "enrollment"
                           ? "Enrollment"
                           : tx.kind === "completion"
                             ? "Completion"
-                            : "Renewal"}
+                            : tx.kind === "other_income"
+                              ? "Other Income"
+                              : "Renewal"}
                       </Badge>
                     </td>
                     <td className="px-5 py-3 font-medium text-slate-700">
                       {tx.planName}
                     </td>
                     <td className="px-5 py-3 font-mono text-xs text-slate-500">
-                      {tx.billingDays} days
+                      {tx.kind === "other_income"
+                        ? tx.paymentMethod || "—"
+                        : `${tx.billingDays} days`}
                     </td>
                     <td className="px-5 py-3 text-right font-mono font-semibold text-slate-900">
                       {formatFcfa(tx.amountFcfa)}
                     </td>
                     {canEditTransactions ? (
                       <td className="px-5 py-3 text-right">
-                        <button
-                          type="button"
-                          aria-label={`Edit transaction for ${tx.learnerName}`}
-                          onClick={() =>
-                            setEditingTx({
-                              subscriptionId: tx.id,
-                              learnerId: tx.learnerId,
-                              learnerName: tx.learnerName,
-                              planId: tx.planId,
-                              cefrLevel: tx.cefrLevel ?? null,
-                              kind: tx.kind,
-                              startDate: tx.date,
-                              renewalDate: tx.renewalDate,
-                              paidAmountFcfa: tx.amountFcfa,
-                              remainingAmountFcfa: tx.remainingAmountFcfa ?? 0,
-                              secondPaymentDueDate:
-                                tx.secondPaymentDueDate ?? null,
-                              discountType: tx.discountType,
-                              discountValue: tx.discountValue,
-                              note: tx.note,
-                            })
-                          }
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                        {tx.kind === "other_income" ? (
+                          <Link
+                            href="/finance/operations"
+                            aria-label={`Manage ${tx.category ?? "income"} in Finance Operations`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+                        ) : (() => {
+                          const subscriptionKind = tx.kind;
+                          return (
+                            <button
+                              type="button"
+                              aria-label={`Edit transaction for ${tx.learnerName}`}
+                              onClick={() =>
+                                setEditingTx({
+                                  subscriptionId: tx.id,
+                                  learnerId: tx.learnerId,
+                                  learnerName: tx.learnerName,
+                                  planId: tx.planId,
+                                  cefrLevel: tx.cefrLevel ?? null,
+                                  kind: subscriptionKind,
+                                  startDate: tx.date,
+                                  renewalDate: tx.renewalDate,
+                                  paidAmountFcfa: tx.amountFcfa,
+                                  remainingAmountFcfa:
+                                    tx.remainingAmountFcfa ?? 0,
+                                  secondPaymentDueDate:
+                                    tx.secondPaymentDueDate ?? null,
+                                  discountType: tx.discountType,
+                                  discountValue: tx.discountValue,
+                                  note: tx.note,
+                                })
+                              }
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          );
+                        })()}
                       </td>
                     ) : null}
                   </tr>

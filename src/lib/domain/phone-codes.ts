@@ -75,11 +75,25 @@ export const PHONE_CODES: readonly PhoneCodeOption[] = [
   { code: "+263", countryCode: "ZW", label: "Zimbabwe (+263)" },
 ] as const;
 
+export function formatPhoneNumber(
+  phoneCountryCode?: string | null,
+  phoneNumber?: string | null
+): string {
+  const code = (phoneCountryCode ?? "").trim();
+  const num = (phoneNumber ?? "").trim();
+  if (!num) return "";
+  return code ? `${code} ${num}` : num;
+}
+
 export function formatTeacherPhone(
   phoneCountryCode: string,
   phoneNumber: string
 ): string {
-  const code = phoneCountryCode.trim();
-  const num = phoneNumber.trim();
-  return code ? `${code} ${num}` : num;
+  return formatPhoneNumber(phoneCountryCode, phoneNumber);
+}
+
+export function getDefaultDialCodeForCountry(countryCode: string): string {
+  const normalized = countryCode.trim().toUpperCase();
+  const matched = PHONE_CODES.find((item) => item.countryCode === normalized);
+  return matched?.code ?? "+225";
 }

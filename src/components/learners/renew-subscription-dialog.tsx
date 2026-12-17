@@ -31,8 +31,8 @@ import {
 } from "@/lib/domain/payment-methods";
 import {
   addDaysToIso,
+  DEFAULT_INSTALLMENT_DELAY_DAYS,
   formatAppDate,
-  getDefaultInstallmentDelayDays,
   getTodayIsoInParis,
 } from "@/lib/domain/renewal";
 import { cn } from "@/lib/utils";
@@ -69,9 +69,7 @@ export function RenewSubscriptionDialog({
     "full"
   );
   const [paidAmount, setPaidAmount] = React.useState<string>("");
-  const [dueMode, setDueMode] = React.useState<"plan" | "30d" | "custom">(
-    "plan"
-  );
+  const [dueMode, setDueMode] = React.useState<"30d" | "custom">("30d");
   const [secondDueDate, setSecondDueDate] = React.useState<string>("");
   const [note, setNote] = React.useState<string>("");
   const [error, setError] = React.useState<string | null>(null);
@@ -100,10 +98,8 @@ export function RenewSubscriptionDialog({
       setDiscountValue("0");
       setPaymentMode("full");
       setPaidAmount(String(initialPlan?.priceAmount ?? 0));
-      setDueMode("plan");
-      setSecondDueDate(
-        addDaysToIso(today, getDefaultInstallmentDelayDays(initialDays))
-      );
+      setDueMode("30d");
+      setSecondDueDate(addDaysToIso(today, DEFAULT_INSTALLMENT_DELAY_DAYS));
       setNote("");
       setError(null);
     }
@@ -132,28 +128,24 @@ export function RenewSubscriptionDialog({
 
   const todayStr = getTodayIsoInParis();
   const baseDate =
-    startDate && startDate !== todayStr
-      ? startDate
-      : learner.renewalDate >= startDate
-        ? learner.renewalDate
-        : startDate;
+    learner.status === "paused" &&
+    learner.frozenDaysLeft !== undefined &&
+    learner.frozenDaysLeft !== null &&
+    learner.frozenDaysLeft > 0 &&
+    (!startDate || startDate === todayStr)
+      ? addDaysToIso(startDate || todayStr, learner.frozenDaysLeft)
+      : startDate && startDate !== todayStr
+        ? startDate
+        : learner.status !== "churn" && learner.renewalDate >= startDate
+          ? learner.renewalDate
+          : startDate;
   const previewDate =
     validDays && /^\d{4}-\d{2}-\d{2}$/.test(baseDate)
       ? addDaysToIso(baseDate, validDays)
       : "—";
 
-  const activeDurationDays = validDays ?? selectedPlan?.billingPeriodDays ?? 30;
-  const halfDurationDays = getDefaultInstallmentDelayDays(activeDurationDays);
-
-  const computeDueDate = (
-    baseStart: string,
-    mode: "plan" | "30d" | "custom",
-    durationDays: number
-  ) =>
-    addDaysToIso(
-      baseStart || todayStr,
-      mode === "30d" ? 30 : getDefaultInstallmentDelayDays(durationDays)
-    );
+  const computeDueDate = (baseStart: string) =>
+    addDaysToIso(baseStart || todayStr, DEFAULT_INSTALLMENT_DELAY_DAYS);
 
   const handlePlanChange = (nextPlanId: string) => {
     setPlanId(nextPlanId);
@@ -180,7 +172,7 @@ export function RenewSubscriptionDialog({
           : String(nextNet)
       );
       if (dueMode !== "custom") {
-        setSecondDueDate(computeDueDate(startDate, dueMode, days));
+        setSecondDueDate(computeDueDate(startDate));
       }
     }
   };
@@ -191,9 +183,7 @@ export function RenewSubscriptionDialog({
       /^\d{4}-\d{2}-\d{2}$/.test(nextStartDate) &&
       dueMode !== "custom"
     ) {
-      setSecondDueDate(
-        computeDueDate(nextStartDate, dueMode, activeDurationDays)
-      );
+      setSecondDueDate(computeDueDate(nextStartDate));
     }
   };
 
@@ -203,7 +193,7 @@ export function RenewSubscriptionDialog({
     if (value !== "custom") {
       setCustomDays(String(value));
       if (dueMode !== "custom") {
-        setSecondDueDate(computeDueDate(startDate, dueMode, value));
+        setSecondDueDate(computeDueDate(startDate));
       }
     }
   };
@@ -217,7 +207,7 @@ export function RenewSubscriptionDialog({
       num <= 730 &&
       dueMode !== "custom"
     ) {
-      setSecondDueDate(computeDueDate(startDate, dueMode, num));
+      setSecondDueDate(computeDueDate(startDate));
     }
   };
 
@@ -263,17 +253,17 @@ export function RenewSubscriptionDialog({
           )
         )
       );
-      setDueMode("plan");
-      setSecondDueDate(computeDueDate(startDate, "plan", activeDurationDays));
+      setDueMode("30d");
+      setSecondDueDate(computeDueDate(startDate));
     } else {
       setPaidAmount(String(netPriceFcfa));
     }
   };
 
-  const handleDueModeChange = (mode: "plan" | "30d" | "custom") => {
+  const handleDueModeChange = (mode: "30d" | "custom") => {
     setDueMode(mode);
     if (mode !== "custom") {
-      setSecondDueDate(computeDueDate(startDate, mode, activeDurationDays));
+      setSecondDueDate(computeDueDate(startDate));
     }
   };
 
@@ -616,38 +606,19 @@ export function RenewSubscriptionDialog({
                   <span className="mb-1 block text-xs text-slate-600">
                     Second payment due
                   </span>
-                  <div
-                    className={cn(
-                      "mb-1.5 grid gap-2",
-                      halfDurationDays !== 30 ? "grid-cols-3" : "grid-cols-2"
-                    )}
-                  >
+                  <div className="mb-1.5 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => handleDueModeChange("plan")}
+                      onClick={() => handleDueModeChange("30d")}
                       className={cn(
                         "h-7 rounded-md border px-1.5 text-[11px] font-medium",
-                        dueMode === "plan"
+                        dueMode === "30d"
                           ? "border-brand bg-brand text-white"
                           : "border-slate-200 bg-white text-slate-700"
                       )}
                     >
-                      Mid-plan ({halfDurationDays}d)
+                      After 30 days
                     </button>
-                    {halfDurationDays !== 30 ? (
-                      <button
-                        type="button"
-                        onClick={() => handleDueModeChange("30d")}
-                        className={cn(
-                          "h-7 rounded-md border px-1.5 text-[11px] font-medium",
-                          dueMode === "30d"
-                            ? "border-brand bg-brand text-white"
-                            : "border-slate-200 bg-white text-slate-700"
-                        )}
-                      >
-                        After 30d
-                      </button>
-                    ) : null}
                     <button
                       type="button"
                       onClick={() => handleDueModeChange("custom")}

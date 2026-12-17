@@ -21,6 +21,7 @@ export const STAFF_ROUTE_PREFIXES = [
   "/settings",
   "/api/learners/export",
   "/api/operations/export",
+  "/api/finance/operations/export",
   "/_styleguide",
 ] as const;
 

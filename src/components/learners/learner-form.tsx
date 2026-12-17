@@ -37,9 +37,13 @@ import {
   type DiscountType,
 } from "@/lib/domain/payment-methods";
 import {
+  getDefaultDialCodeForCountry,
+  PHONE_CODES,
+} from "@/lib/domain/phone-codes";
+import {
   addDaysToIso,
+  DEFAULT_INSTALLMENT_DELAY_DAYS,
   formatAppDate,
-  getDefaultInstallmentDelayDays,
   getTodayIsoInParis,
 } from "@/lib/domain/renewal";
 import { LEARNER_STATUSES, LEARNER_STATUS_LABELS } from "@/lib/domain/status";
@@ -78,9 +82,11 @@ export function LearnerFormDrawer({
   const isEditing = Boolean(learner);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [installmentDueMode, setInstallmentDueMode] = React.useState<
-    "plan" | "30d" | "custom"
-  >("plan");
+    "30d" | "custom"
+  >("30d");
   const [renewalManuallyEdited, setRenewalManuallyEdited] =
+    React.useState(false);
+  const [dialCodeManuallyEdited, setDialCodeManuallyEdited] =
     React.useState(false);
   const drawerKey = open ? (learner?.id ?? "new") : "closed";
   const [prevDrawerKey, setPrevDrawerKey] = React.useState("closed");
@@ -89,8 +95,9 @@ export function LearnerFormDrawer({
     setPrevDrawerKey(drawerKey);
     if (open) {
       setServerError(null);
-      setInstallmentDueMode("plan");
+      setInstallmentDueMode("30d");
       setRenewalManuallyEdited(false);
+      setDialCodeManuallyEdited(Boolean(learner?.phoneCountryCode));
     }
   }
 
@@ -99,13 +106,16 @@ export function LearnerFormDrawer({
     const firstPlanDays = firstPlan?.billingPeriodDays ?? 30;
     const today = getTodayIsoInParis();
     const enrolled = learner?.enrolledAt || today;
-    const halfPlanDays = getDefaultInstallmentDelayDays(firstPlanDays);
+    const countryCode = learner?.countryCode ?? "FR";
     return {
       fullName: learner?.fullName ?? "",
       email: learner?.email ?? "",
+      phoneCountryCode:
+        learner?.phoneCountryCode || getDefaultDialCodeForCountry(countryCode),
+      phoneNumber: learner?.phoneNumber ?? "",
       englishLevel: learner?.englishLevel ?? "B1",
       planId: learner?.planId ?? firstPlan?.id ?? "",
-      countryCode: learner?.countryCode ?? "FR",
+      countryCode,
       status: learner?.status ?? "active",
       companyName: learner?.companyName ?? "",
       teacherId: learner?.teacherId ?? null,
@@ -114,9 +124,13 @@ export function LearnerFormDrawer({
         learner?.renewalDate ?? defaultRenewalDate(enrolled, firstPlanDays),
       paymentMode: "full",
       paidAmountFcfa: firstPlan?.priceAmount ?? 75000,
-      secondPaymentDueDate: addDaysToIso(enrolled, halfPlanDays),
+      secondPaymentDueDate: addDaysToIso(enrolled, DEFAULT_INSTALLMENT_DELAY_DAYS),
       discountType: "none",
       discountValue: 0,
+      churnedAt: learner?.churnedAt ?? null,
+      pausedAt: learner?.pausedAt ?? null,
+      pauseDays: learner?.pauseDays ?? null,
+      pauseUntil: learner?.pauseUntil ?? null,
       notes: learner?.notes ?? "",
     };
   }, [learner, plans]);
@@ -146,6 +160,7 @@ export function LearnerFormDrawer({
 
   const [
     selectedPlanId,
+    watchedStatus,
     paymentMode,
     paidAmountFcfa,
     enrolledAt,
@@ -153,10 +168,14 @@ export function LearnerFormDrawer({
     secondDueValue,
     discountType,
     discountValue,
+    pausedAtValue,
+    pauseDaysValue,
+    pauseUntilValue,
   ] = useWatch({
     control,
     name: [
       "planId",
+      "status",
       "paymentMode",
       "paidAmountFcfa",
       "enrolledAt",
@@ -164,6 +183,9 @@ export function LearnerFormDrawer({
       "secondPaymentDueDate",
       "discountType",
       "discountValue",
+      "pausedAt",
+      "pauseDays",
+      "pauseUntil",
     ],
   });
 
@@ -171,7 +193,6 @@ export function LearnerFormDrawer({
     plans.find((p) => p.id === selectedPlanId) ?? plans[0] ?? null;
   const planPrice = selectedPlan?.priceAmount ?? 0;
   const planDurationDays = selectedPlan?.billingPeriodDays ?? 30;
-  const halfPlanDays = getDefaultInstallmentDelayDays(planDurationDays);
   const { discountFcfa, netPriceFcfa } = computeDiscountBreakdown(
     planPrice,
     (discountType ?? "none") as DiscountType,
@@ -192,12 +213,6 @@ export function LearnerFormDrawer({
       ? baseDefault
       : Math.round(effectiveNetPrice / 2);
   };
-
-  const resolveDueDelay = (
-    mode: "plan" | "30d" | "custom",
-    durationDays: number
-  ) =>
-    mode === "30d" ? 30 : getDefaultInstallmentDelayDays(durationDays);
 
   const handlePlanChange = (
     nextPlanId: string,
@@ -224,10 +239,7 @@ export function LearnerFormDrawer({
       if (installmentDueMode !== "custom") {
         setValue(
           "secondPaymentDueDate",
-          addDaysToIso(
-            baseEnrolled,
-            resolveDueDelay(installmentDueMode, chosen.billingPeriodDays)
-          )
+          addDaysToIso(baseEnrolled, DEFAULT_INSTALLMENT_DELAY_DAYS)
         );
       }
     } else {
@@ -299,7 +311,7 @@ export function LearnerFormDrawer({
     if (paymentMode === "installment" && installmentDueMode !== "custom") {
       setValue(
         "secondPaymentDueDate",
-        addDaysToIso(nextIso, resolveDueDelay(installmentDueMode, planDurationDays))
+        addDaysToIso(nextIso, DEFAULT_INSTALLMENT_DELAY_DAYS)
       );
     }
   };
@@ -312,24 +324,41 @@ export function LearnerFormDrawer({
         "paidAmountFcfa",
         resolveInstallmentForPlan(selectedPlan, netPriceFcfa)
       );
-      setInstallmentDueMode("plan");
+      setInstallmentDueMode("30d");
       setValue(
         "secondPaymentDueDate",
-        addDaysToIso(base, getDefaultInstallmentDelayDays(planDurationDays))
+        addDaysToIso(base, DEFAULT_INSTALLMENT_DELAY_DAYS)
       );
     } else {
       setValue("paidAmountFcfa", netPriceFcfa);
     }
   };
 
-  const handleDueModeChange = (mode: "plan" | "30d" | "custom") => {
+  const handleDueModeChange = (mode: "30d" | "custom") => {
     setInstallmentDueMode(mode);
     if (mode !== "custom") {
       const base = enrolledAt || getTodayIsoInParis();
       setValue(
         "secondPaymentDueDate",
-        addDaysToIso(base, resolveDueDelay(mode, planDurationDays))
+        addDaysToIso(base, DEFAULT_INSTALLMENT_DELAY_DAYS)
       );
+    }
+  };
+
+  const handleStatusFieldChange = (
+    nextStatus: string,
+    fieldOnChange: (val: string) => void
+  ) => {
+    fieldOnChange(nextStatus);
+    const today = getTodayIsoInParis();
+    if (nextStatus === "paused") {
+      const start = pausedAtValue || today;
+      const days = Number(pauseDaysValue ?? 14) || 14;
+      setValue("pausedAt", start);
+      setValue("pauseDays", days);
+      setValue("pauseUntil", pauseUntilValue || addDaysToIso(start, days));
+    } else if (nextStatus === "churn") {
+      setValue("churnedAt", learner?.churnedAt || today);
     }
   };
 
@@ -453,6 +482,54 @@ export function LearnerFormDrawer({
               ) : null}
             </div>
 
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-slate-700">
+                Phone number
+              </span>
+              <div className="grid grid-cols-[175px_1fr] gap-2">
+                <Controller
+                  control={control}
+                  name="phoneCountryCode"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value || "+225"}
+                      onValueChange={(nextCode) => {
+                        setDialCodeManuallyEdited(true);
+                        field.onChange(nextCode);
+                      }}
+                    >
+                      <SelectTrigger aria-label="Phone country code">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PHONE_CODES.map((opt) => (
+                          <SelectItem
+                            key={`${opt.countryCode}-${opt.code}`}
+                            value={opt.code}
+                          >
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                <Input
+                  id="learner-phone-number"
+                  type="tel"
+                  autoComplete="tel-national"
+                  placeholder="07 00 00 00 00"
+                  aria-invalid={errors.phoneNumber ? "true" : undefined}
+                  {...register("phoneNumber")}
+                />
+              </div>
+              {errors.phoneNumber ? (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.phoneNumber.message}
+                </p>
+              ) : null}
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label
@@ -492,7 +569,12 @@ export function LearnerFormDrawer({
                   control={control}
                   name="status"
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
+                    <Select
+                      value={field.value}
+                      onValueChange={(val) =>
+                        handleStatusFieldChange(val, field.onChange)
+                      }
+                    >
                       <SelectTrigger id="learner-status">
                         <SelectValue />
                       </SelectTrigger>
@@ -508,6 +590,115 @@ export function LearnerFormDrawer({
                 />
               </div>
             </div>
+
+            {watchedStatus === "paused" ? (
+              <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/70 p-3.5">
+                <p className="text-xs font-semibold text-amber-950">
+                  Pause schedule (subscription days will be frozen)
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="learner-paused-at"
+                      className="mb-1 block text-[11px] font-medium text-amber-900"
+                    >
+                      Pause start
+                    </label>
+                    <Controller
+                      control={control}
+                      name="pausedAt"
+                      render={({ field }) => (
+                        <AppDateInput
+                          id="learner-paused-at"
+                          value={field.value ?? getTodayIsoInParis()}
+                          onChange={(iso) => {
+                            field.onChange(iso);
+                            const days = Number(pauseDaysValue ?? 14);
+                            if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && days >= 1) {
+                              setValue("pauseUntil", addDaysToIso(iso, days));
+                            }
+                          }}
+                        />
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="learner-pause-days"
+                      className="mb-1 block text-[11px] font-medium text-amber-900"
+                    >
+                      Days
+                    </label>
+                    <Input
+                      id="learner-pause-days"
+                      type="number"
+                      min={1}
+                      max={730}
+                      value={Number(pauseDaysValue ?? 14)}
+                      onChange={(e) => {
+                        const val = Number.parseInt(e.target.value, 10);
+                        if (Number.isFinite(val) && val >= 1 && val <= 730) {
+                          setValue("pauseDays", val);
+                          const start = pausedAtValue || getTodayIsoInParis();
+                          if (/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+                            setValue("pauseUntil", addDaysToIso(start, val));
+                          }
+                        } else {
+                          setValue("pauseDays", 14);
+                        }
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="learner-pause-until"
+                      className="mb-1 block text-[11px] font-medium text-amber-900"
+                    >
+                      Return date
+                    </label>
+                    <Controller
+                      control={control}
+                      name="pauseUntil"
+                      render={({ field }) => (
+                        <AppDateInput
+                          id="learner-pause-until"
+                          value={
+                            field.value ??
+                            addDaysToIso(
+                              pausedAtValue || getTodayIsoInParis(),
+                              Number(pauseDaysValue ?? 14)
+                            )
+                          }
+                          onChange={(iso) => field.onChange(iso)}
+                        />
+                      )}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {watchedStatus === "churn" ? (
+              <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/70 p-3.5">
+                <label
+                  htmlFor="learner-churned-at"
+                  className="block text-xs font-semibold text-rose-950"
+                >
+                  Churn date
+                </label>
+                <Controller
+                  control={control}
+                  name="churnedAt"
+                  render={({ field }) => (
+                    <AppDateInput
+                      id="learner-churned-at"
+                      value={field.value ?? getTodayIsoInParis()}
+                      onChange={(iso) => field.onChange(iso)}
+                    />
+                  )}
+                />
+              </div>
+            ) : null}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -710,38 +901,19 @@ export function LearnerFormDrawer({
                       <span className="mb-1.5 block text-xs font-medium text-slate-700">
                         Second installment due date
                       </span>
-                      <div
-                        className={cn(
-                          "mb-2 grid gap-2",
-                          halfPlanDays !== 30 ? "grid-cols-3" : "grid-cols-2"
-                        )}
-                      >
+                      <div className="mb-2 grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => handleDueModeChange("plan")}
+                          onClick={() => handleDueModeChange("30d")}
                           className={cn(
                             "h-8 rounded-lg border px-2 text-xs font-medium transition-colors",
-                            installmentDueMode === "plan"
+                            installmentDueMode === "30d"
                               ? "border-brand bg-brand text-white"
                               : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                           )}
                         >
-                          Mid-plan ({halfPlanDays}d)
+                          After 30 days
                         </button>
-                        {halfPlanDays !== 30 ? (
-                          <button
-                            type="button"
-                            onClick={() => handleDueModeChange("30d")}
-                            className={cn(
-                              "h-8 rounded-lg border px-2 text-xs font-medium transition-colors",
-                              installmentDueMode === "30d"
-                                ? "border-brand bg-brand text-white"
-                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                            )}
-                          >
-                            After 30d
-                          </button>
-                        ) : null}
                         <button
                           type="button"
                           onClick={() => handleDueModeChange("custom")}
@@ -846,7 +1018,15 @@ export function LearnerFormDrawer({
                     <CountrySelect
                       id="learner-country"
                       value={field.value}
-                      onValueChange={field.onChange}
+                      onValueChange={(nextCountry) => {
+                        field.onChange(nextCountry);
+                        if (!isEditing && !dialCodeManuallyEdited) {
+                          setValue(
+                            "phoneCountryCode",
+                            getDefaultDialCodeForCountry(nextCountry)
+                          );
+                        }
+                      }}
                     />
                   )}
                 />
