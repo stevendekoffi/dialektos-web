@@ -4,11 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 import { LearnerProgressReportView } from "@/components/learners/learner-progress-report-view";
 import { RenewalBadge } from "@/components/learners/renewal-badge";
 import { StatusTabs } from "@/components/learners/status-tabs";
+import { TrackAttendanceDrawer } from "@/components/operations/track-attendance-drawer";
 import type { LearnerProgressReport } from "@/lib/data/types";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => "/learners/learner-1/report",
+}));
+
+vi.mock("@/app/(staff)/operations/attendance/actions", () => ({
+  createAttendanceAction: vi.fn(),
+  updateAttendanceAction: vi.fn(),
 }));
 
 describe("RenewalBadge", () => {
@@ -171,6 +177,11 @@ function buildSampleReport(
     weekendActivitiesCount: 1,
     workoutsCount: 2,
     liveSessionsCount: 1,
+    liveSessionsAttendance: {
+      totalSessions: 4,
+      attendedCount: 3,
+      absentCount: 1,
+    },
   };
 }
 
@@ -191,7 +202,11 @@ describe("LearnerProgressReportView Dictation & Status visibility", () => {
 
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
     expect(screen.queryByText(/Dictation/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Live session/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Live session in timeframe/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Live Sessions Attendance")).toBeInTheDocument();
+    expect(screen.getByText(/3 \/ 4/)).toBeInTheDocument();
+    expect(screen.getByText(/absence/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Excused/i)).not.toBeInTheDocument();
   });
 
   it("hides Dictation for A2 learners when dictation count is 0, and shows it when > 0", () => {
@@ -258,5 +273,49 @@ describe("LearnerProgressReportView Dictation & Status visibility", () => {
         { selector: "p" }
       )
     ).toBeInTheDocument();
+  });
+});
+
+describe("TrackAttendanceDrawer Individual learner session mode", () => {
+  it("hides CEFR Level select and populates level automatically when searching and selecting a learner", () => {
+    render(
+      <TrackAttendanceDrawer
+        open={true}
+        onOpenChange={vi.fn()}
+        options={{
+          teachers: [
+            { id: "t-1", fullName: "Coach Fabrice", status: "active" },
+          ],
+          learners: [
+            {
+              id: "l-1",
+              fullName: "Koffi Yao",
+              englishLevel: "B2",
+              status: "active",
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText("Select CEFR level")).toBeInTheDocument();
+    const checkbox = screen.getByLabelText(/Individual learner session/i);
+    fireEvent.click(checkbox);
+
+    expect(screen.queryByText("Select CEFR level")).not.toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText(
+      "Type learner name to search..."
+    );
+    fireEvent.focus(searchInput);
+    fireEvent.change(searchInput, { target: { value: "Koffi" } });
+
+    const optionBtn = screen.getByRole("option", { name: /Koffi Yao/i });
+    fireEvent.mouseDown(optionBtn);
+
+    expect(screen.getByText("B2 Upper-Int")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Present" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Absent" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Excused" })).toBeInTheDocument();
   });
 });

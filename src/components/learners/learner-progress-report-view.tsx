@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Award,
   BookOpen,
+  CalendarCheck,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -487,6 +488,50 @@ export function LearnerProgressReportView({
             Tracked over selected timeframe
           </p>
         </div>
+      </div>
+
+      {/* Live Sessions Attendance Bar (raw score; Excused merged into Absent) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-card print:break-inside-avoid print:px-3.5 print:py-2 print:shadow-none">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+          <CalendarCheck
+            className="h-4 w-4 text-brand print:h-3.5 print:w-3.5"
+            aria-hidden="true"
+          />
+          <span>Live Sessions Attendance</span>
+          <span className="font-normal text-slate-400">
+            (selected timeframe)
+          </span>
+        </div>
+
+        {report.liveSessionsAttendance.totalSessions > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="success">
+              <span className="font-mono">
+                {report.liveSessionsAttendance.attendedCount} /{" "}
+                {report.liveSessionsAttendance.totalSessions}
+              </span>{" "}
+              attended
+            </Badge>
+            <Badge
+              variant={
+                report.liveSessionsAttendance.absentCount > 0
+                  ? "danger"
+                  : "neutral"
+              }
+            >
+              <span className="font-mono">
+                {report.liveSessionsAttendance.absentCount}
+              </span>{" "}
+              {report.liveSessionsAttendance.absentCount === 1
+                ? "absence"
+                : "absences"}
+            </Badge>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">
+            No live session attendance recorded in this timeframe
+          </span>
+        )}
       </div>
 
       {/* Conversation Speaking Breakdown */}

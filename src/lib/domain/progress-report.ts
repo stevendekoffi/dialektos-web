@@ -1,4 +1,5 @@
 import type { CefrLevel } from "@/lib/domain/cefr";
+import type { AttendanceStatus } from "@/lib/validation/attendance";
 import {
   CALL_GRADING_CRITERIA,
   roundScore,
@@ -100,9 +101,16 @@ export function buildLearnerProgressReport(params: {
   };
   learnerActions: ActionReport[];
   cohortConversationCalls: CohortConversationSample[];
+  learnerAttendanceStatuses?: AttendanceStatus[];
   filters: ProgressReportFilters;
 }): LearnerProgressReport {
-  const { learner, learnerActions, cohortConversationCalls, filters } = params;
+  const {
+    learner,
+    learnerActions,
+    cohortConversationCalls,
+    learnerAttendanceStatuses = [],
+    filters,
+  } = params;
 
   const callsLast30 = learnerActions.filter(
     (a) =>
@@ -227,6 +235,13 @@ export function buildLearnerProgressReport(params: {
     (a) => a.taskType === "live_session"
   ).length;
 
+  let attendedSessions = 0;
+  let absentSessions = 0;
+  for (const st of learnerAttendanceStatuses) {
+    if (st === "present") attendedSessions += 1;
+    else absentSessions += 1; // Both "absent" and "excused" count as absences on Progress Report
+  }
+
   return {
     learnerId: learner.id,
     learnerName: learner.fullName,
@@ -268,5 +283,10 @@ export function buildLearnerProgressReport(params: {
     weekendActivitiesCount,
     workoutsCount,
     liveSessionsCount,
+    liveSessionsAttendance: {
+      totalSessions: attendedSessions + absentSessions,
+      attendedCount: attendedSessions,
+      absentCount: absentSessions,
+    },
   };
 }

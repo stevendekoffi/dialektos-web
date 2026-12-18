@@ -8,6 +8,7 @@ import type {
   FinanceOperationEntry,
   LearnerDetail,
   LearnerEvent,
+  LiveSessionAttendance,
   Plan,
   Subscription,
   Teacher,
@@ -768,6 +769,7 @@ export interface MockStore {
   teachers: Teacher[];
   actionReports: ActionReport[];
   financeOperations: FinanceOperationEntry[];
+  attendanceSessions: LiveSessionAttendance[];
 }
 
 export function createSeedStore(referenceDate: Date = new Date()): MockStore {
@@ -940,5 +942,6 @@ export function createSeedStore(referenceDate: Date = new Date()): MockStore {
     teachers: [...SEED_TEACHERS],
     actionReports: [],
     financeOperations: [],
+    attendanceSessions: [],
   };
 }

@@ -26,6 +26,7 @@ import type {
   OperationSortField,
 } from "@/lib/validation/operations";
 import type { ProgressReportFilters } from "@/lib/validation/progress-report";
+import type { AttendanceStatus } from "@/lib/validation/attendance";
 import type { TeacherStatus } from "@/lib/validation/teacher";
 
 const SORT_COLUMN_MAP: Record<OperationSortField, string> = {
@@ -592,30 +593,40 @@ export function createSupabaseOperationsRepository(
       const maxDate =
         filters.to > filters.thirtyDaysTo ? filters.to : filters.thirtyDaysTo;
 
-      const [learnerRes, learnerActionsRes, cohortRes] = await Promise.all([
-        supabase
-          .from("learners")
-          .select("id, full_name, english_level")
-          .eq("id", learnerId)
-          .maybeSingle(),
-        supabase
-          .from("action_reports")
-          .select("*, teachers(full_name), learners(full_name)")
-          .eq("learner_id", learnerId)
-          .gte("action_date", minDate)
-          .lte("action_date", maxDate)
-          .order("action_date", { ascending: false })
-          .range(0, 9999),
-        supabase
-          .from("action_reports")
-          .select("cefr_level, total_score, max_score")
-          .eq("task_type", "call")
-          .or("call_subtype.eq.conversation,call_subtype.is.null")
-          .not("total_score", "is", null)
-          .gte("action_date", filters.from)
-          .lte("action_date", filters.to)
-          .range(0, 9999),
-      ]);
+      const [learnerRes, learnerActionsRes, cohortRes, attendanceRes] =
+        await Promise.all([
+          supabase
+            .from("learners")
+            .select("id, full_name, english_level")
+            .eq("id", learnerId)
+            .maybeSingle(),
+          supabase
+            .from("action_reports")
+            .select("*, teachers(full_name), learners(full_name)")
+            .eq("learner_id", learnerId)
+            .gte("action_date", minDate)
+            .lte("action_date", maxDate)
+            .order("action_date", { ascending: false })
+            .range(0, 9999),
+          supabase
+            .from("action_reports")
+            .select("cefr_level, total_score, max_score")
+            .eq("task_type", "call")
+            .or("call_subtype.eq.conversation,call_subtype.is.null")
+            .not("total_score", "is", null)
+            .gte("action_date", filters.from)
+            .lte("action_date", filters.to)
+            .range(0, 9999),
+          supabase
+            .from("live_session_attendance_entries")
+            .select(
+              "status, live_session_attendances!inner(session_date)"
+            )
+            .eq("learner_id", learnerId)
+            .gte("live_session_attendances.session_date", filters.from)
+            .lte("live_session_attendances.session_date", filters.to)
+            .range(0, 9999),
+        ]);
 
       if (learnerRes.error) {
         throw new Error(
@@ -635,6 +646,11 @@ export function createSupabaseOperationsRepository(
           `Failed to load CEFR benchmark calls: ${cohortRes.error.message}`
         );
       }
+      if (attendanceRes.error) {
+        throw new Error(
+          `Failed to load learner attendance: ${attendanceRes.error.message}`
+        );
+      }
 
       const learnerActions = (
         (learnerActionsRes.data ?? []) as RawActionRow[]
@@ -647,6 +663,10 @@ export function createSupabaseOperationsRepository(
         maxScore: row.max_score !== null ? Number(row.max_score) : null,
       }));
 
+      const learnerAttendanceStatuses = (attendanceRes.data ?? []).map(
+        (row) => row.status as AttendanceStatus
+      );
+
       return buildLearnerProgressReport({
         learner: {
           id: learnerRes.data.id,
@@ -655,6 +675,7 @@ export function createSupabaseOperationsRepository(
         },
         learnerActions,
         cohortConversationCalls,
+        learnerAttendanceStatuses,
         filters,
       });
     },

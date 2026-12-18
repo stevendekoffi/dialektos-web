@@ -381,6 +381,111 @@ export type Database = {
           },
         ]
       }
+      live_session_attendance_entries: {
+        Row: {
+          created_at: string
+          id: string
+          learner_id: string
+          learner_name_snapshot: string
+          session_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          learner_id: string
+          learner_name_snapshot?: string
+          session_id: string
+          status: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          learner_id?: string
+          learner_name_snapshot?: string
+          session_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_session_attendance_entries_learner_id_fkey"
+            columns: ["learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "live_session_attendance_entries_learner_id_fkey"
+            columns: ["learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners_overview"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "live_session_attendance_entries_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "live_session_attendances"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      live_session_attendances: {
+        Row: {
+          cefr_level: Database["public"]["Enums"]["cefr_level"]
+          class_label: string
+          created_at: string
+          created_by: string | null
+          id: string
+          session_date: string
+          teacher_id: string | null
+          teacher_name_snapshot: string
+          topic: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cefr_level: Database["public"]["Enums"]["cefr_level"]
+          class_label?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          session_date: string
+          teacher_id?: string | null
+          teacher_name_snapshot?: string
+          topic?: string
+          updated_at?: string
+        }
+        Update: {
+          cefr_level?: Database["public"]["Enums"]["cefr_level"]
+          class_label?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          session_date?: string
+          teacher_id?: string | null
+          teacher_name_snapshot?: string
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_session_attendances_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "live_session_attendances_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plans: {
         Row: {
           billing_period_days: number

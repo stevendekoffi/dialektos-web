@@ -7,6 +7,10 @@ import type { LearnerFilters } from "@/lib/validation/filters";
 import type { FinanceOperationFilters } from "@/lib/validation/finance";
 import type { OperationFilters } from "@/lib/validation/operations";
 import type { ProgressReportFilters } from "@/lib/validation/progress-report";
+import type {
+  AttendanceFilters,
+  AttendanceStatus,
+} from "@/lib/validation/attendance";
 import type { TeacherFilters, TeacherStatus } from "@/lib/validation/teacher";
 
 export interface Plan {
@@ -612,6 +616,65 @@ export interface LearnerProgressReport {
   weekendActivitiesCount: number;
   workoutsCount: number;
   liveSessionsCount: number;
+  liveSessionsAttendance: {
+    totalSessions: number;
+    attendedCount: number;
+    absentCount: number;
+  };
+}
+
+export interface LiveSessionAttendanceEntry {
+  id: string;
+  learnerId: string;
+  learnerName: string;
+  status: AttendanceStatus;
+}
+
+export interface LiveSessionAttendance {
+  id: string;
+  sessionDate: string; // YYYY-MM-DD
+  cefrLevel: CefrLevel;
+  classLabel: string;
+  topic: string;
+  teacherId: string | null;
+  teacherName: string;
+  presentCount: number;
+  absentCount: number;
+  excusedCount: number;
+  entries: LiveSessionAttendanceEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveAttendanceInput {
+  sessionDate: string;
+  cefrLevel: CefrLevel;
+  classLabel?: string;
+  topic?: string;
+  teacherId?: string | null;
+  entries: Array<{
+    learnerId: string;
+    status: AttendanceStatus;
+  }>;
+}
+
+export interface AttendanceListResult extends PaginatedResult<LiveSessionAttendance> {
+  totalSessions: number;
+  totalPresentMarks: number;
+  totalAbsentMarks: number;
+  totalExcusedMarks: number;
+}
+
+export interface AttendanceRepository {
+  list(filters: AttendanceFilters): Promise<AttendanceListResult>;
+  listAvailablePeriods(): Promise<{ years: string[]; months: string[] }>;
+  get(id: string): Promise<LiveSessionAttendance | null>;
+  create(input: SaveAttendanceInput): Promise<LiveSessionAttendance>;
+  update(
+    id: string,
+    input: SaveAttendanceInput
+  ): Promise<LiveSessionAttendance>;
+  remove(id: string): Promise<void>;
 }
 
 export interface OperationsRepository {

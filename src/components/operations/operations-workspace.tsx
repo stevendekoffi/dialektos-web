@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Download, Plus } from "lucide-react";
+import Link from "next/link";
+import { CalendarCheck, Download, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
@@ -125,6 +126,16 @@ export function OperationsWorkspace({
         description={`Track calls, live sessions, workouts, week-end activities, and unit tests (${periodLabel}).`}
         actions={
           <>
+            <Link
+              href="/operations/attendance"
+              className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-card transition-colors hover:bg-slate-50 hover:text-slate-900"
+            >
+              <CalendarCheck
+                className="h-4 w-4 text-slate-500"
+                aria-hidden="true"
+              />
+              Track Attendance
+            </Link>
             {canExport ? (
               <Button
                 variant="secondary"

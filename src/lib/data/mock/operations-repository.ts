@@ -430,6 +430,16 @@ export function createMockOperationsRepository(
           maxScore: a.maxScore,
         }));
 
+      const learnerAttendanceStatuses = store.attendanceSessions
+        .filter(
+          (s) => s.sessionDate >= filters.from && s.sessionDate <= filters.to
+        )
+        .flatMap((s) =>
+          s.entries
+            .filter((e) => e.learnerId === learnerId)
+            .map((e) => e.status)
+        );
+
       return buildLearnerProgressReport({
         learner: {
           id: learner.id,
@@ -438,6 +448,7 @@ export function createMockOperationsRepository(
         },
         learnerActions,
         cohortConversationCalls,
+        learnerAttendanceStatuses,
         filters,
       });
     },

@@ -36,7 +36,7 @@ export default async function DashboardPage() {
         description="Operational metrics across learner status, upcoming renewals, subscription plans, and CEFR distribution."
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
           <p className="text-xs font-medium text-slate-500">All learners</p>
           <p className="mt-2 font-mono text-2xl font-bold text-slate-900">
@@ -67,6 +67,12 @@ export default async function DashboardPage() {
           </p>
           <p className="mt-2 font-mono text-2xl font-bold text-rose-700">
             {counts.urgent}
+          </p>
+        </div>
+        <div className="rounded-xl border border-rose-300 bg-rose-50/80 p-5 shadow-card">
+          <p className="text-xs font-medium text-rose-800">Expired</p>
+          <p className="mt-2 font-mono text-2xl font-bold text-rose-800">
+            {counts.expired}
           </p>
         </div>
       </div>
