@@ -1,8 +1,15 @@
 import * as React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { LearnerProgressReportView } from "@/components/learners/learner-progress-report-view";
 import { RenewalBadge } from "@/components/learners/renewal-badge";
 import { StatusTabs } from "@/components/learners/status-tabs";
+import type { LearnerProgressReport } from "@/lib/data/types";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/learners/learner-1/report",
+}));
 
 describe("RenewalBadge", () => {
   it("renders urgent styling when daysLeft <= 7", () => {
@@ -87,5 +94,169 @@ describe("StatusTabs", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Expired" }));
     expect(onToggleExpiredRenewal).toHaveBeenCalledTimes(1);
+  });
+});
+
+function buildSampleReport(
+  level: "A2" | "B1",
+  dictationsCount: number
+): LearnerProgressReport {
+  return {
+    learnerId: "learner-1",
+    learnerName: "Test Learner",
+    currentLevel: level,
+    filters: {
+      preset: "30d",
+      from: "2026-11-19",
+      to: "2026-12-18",
+      thirtyDaysFrom: "2026-11-19",
+      thirtyDaysTo: "2026-12-18",
+    },
+    callsLast30Days: {
+      total: 2 + dictationsCount,
+      conversations: 2,
+      dictations: dictationsCount,
+    },
+    timeframeCalls: {
+      total: 2 + dictationsCount,
+      conversations: 2,
+      dictations: dictationsCount,
+    },
+    hasTransitionedAcrossScales: false,
+    trackA: {
+      scale: 10,
+      label: "A1 / A2 Speaking (/10)",
+      callCount: level === "A2" ? 2 : 0,
+      gradedCount: level === "A2" ? 2 : 0,
+      avgScore: level === "A2" ? 8 : null,
+      maxScore: 10,
+      criteria: [],
+      cohortLevelLabel: "A2",
+      cohortAvgScore: 7.5,
+      cohortCallCount: 4,
+    },
+    trackB: {
+      scale: 20,
+      label: "B1 – C1 Speaking (/20)",
+      callCount: level === "B1" ? 2 : 0,
+      gradedCount: level === "B1" ? 2 : 0,
+      avgScore: level === "B1" ? 16 : null,
+      maxScore: 20,
+      criteria: [],
+      cohortLevelLabel: "B1",
+      cohortAvgScore: 14,
+      cohortCallCount: 4,
+    },
+    currentCohortBenchmark: {
+      level,
+      maxScore: level === "A2" ? 10 : 20,
+      avgScore: level === "A2" ? 7.5 : 14,
+      callCount: 4,
+    },
+    dictation: {
+      callCount: dictationsCount,
+      gradedCount: dictationsCount,
+      avgScore: dictationsCount > 0 ? 8.5 : null,
+      maxScore: 10,
+      avgDictationScore: dictationsCount > 0 ? 6.5 : null,
+      avgReadingPronunciationScore: dictationsCount > 0 ? 2 : null,
+    },
+    unitTests: {
+      takenCount: 1,
+      gradedCount: 1,
+      avgScore: 28,
+      maxScore: 50,
+      weakestTests: [],
+    },
+    weekendActivitiesCount: 1,
+    workoutsCount: 2,
+    liveSessionsCount: 1,
+  };
+}
+
+describe("LearnerProgressReportView Dictation & Status visibility", () => {
+  it("hides Status badge and Dictation completely for B1 learners", () => {
+    render(
+      <LearnerProgressReportView
+        learner={{
+          id: "learner-1",
+          fullName: "Koffi B1",
+          email: "koffi@example.com",
+          status: "active",
+          englishLevel: "B1",
+        }}
+        report={buildSampleReport("B1", 1)}
+      />
+    );
+
+    expect(screen.queryByText("Active")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Dictation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Live session/i)).not.toBeInTheDocument();
+  });
+
+  it("hides Dictation for A2 learners when dictation count is 0, and shows it when > 0", () => {
+    const { rerender } = render(
+      <LearnerProgressReportView
+        learner={{
+          id: "learner-1",
+          fullName: "Awa A2",
+          email: "awa@example.com",
+          status: "active",
+          englishLevel: "A2",
+        }}
+        report={buildSampleReport("A2", 0)}
+      />
+    );
+
+    expect(screen.queryByText(/Dictation/i)).not.toBeInTheDocument();
+
+    rerender(
+      <LearnerProgressReportView
+        learner={{
+          id: "learner-1",
+          fullName: "Awa A2",
+          email: "awa@example.com",
+          status: "active",
+          englishLevel: "A2",
+        }}
+        report={buildSampleReport("A2", 2)}
+      />
+    );
+
+    expect(screen.getByText("Dictation Calls")).toBeInTheDocument();
+  });
+
+  it("renders Coach Advice box and shows printable Recommendations block only when comment is non-empty", () => {
+    render(
+      <LearnerProgressReportView
+        learner={{
+          id: "learner-1",
+          fullName: "Koffi B1",
+          email: "koffi@example.com",
+          status: "active",
+          englishLevel: "B1",
+        }}
+        report={buildSampleReport("B1", 0)}
+      />
+    );
+
+    const textarea = screen.getByLabelText(/Coach Advice/i);
+    expect(
+      screen.queryByText("Recommendations & Next Steps")
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(textarea, {
+      target: { value: "Focus on past tense irregular verbs before next unit." },
+    });
+
+    expect(
+      screen.getByText("Recommendations & Next Steps")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Focus on past tense irregular verbs before next unit.",
+        { selector: "p" }
+      )
+    ).toBeInTheDocument();
   });
 });

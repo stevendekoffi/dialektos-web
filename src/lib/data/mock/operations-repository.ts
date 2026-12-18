@@ -1,9 +1,11 @@
 import { CEFR_ORDER } from "@/lib/domain/cefr";
 import { computeActionTotalScore, roundScore } from "@/lib/domain/operations";
+import { buildLearnerProgressReport } from "@/lib/domain/progress-report";
 import { getTodayIsoInParis } from "@/lib/domain/renewal";
 import type {
   ActionReport,
   CreateActionReportInput,
+  LearnerProgressReport,
   OperationsOptions,
   OperationsRepository,
   OperationsSummary,
@@ -11,6 +13,7 @@ import type {
   UpdateActionReportInput,
 } from "@/lib/data/types";
 import type { OperationFilters } from "@/lib/validation/operations";
+import type { ProgressReportFilters } from "@/lib/validation/progress-report";
 import { createSeedStore, type MockStore } from "@/lib/data/mock/seed";
 
 declare global {
@@ -389,6 +392,54 @@ export function createMockOperationsRepository(
         matchesOperationFilters(item, filters)
       );
       return sortOperationItems(filtered, filters.sortField, filters.sortDir);
+    },
+
+    async getLearnerProgressReport(
+      learnerId: string,
+      filters: ProgressReportFilters
+    ): Promise<LearnerProgressReport | null> {
+      const learner = store.learners.find((l) => l.id === learnerId);
+      if (!learner) return null;
+
+      const minDate =
+        filters.from < filters.thirtyDaysFrom
+          ? filters.from
+          : filters.thirtyDaysFrom;
+      const maxDate =
+        filters.to > filters.thirtyDaysTo ? filters.to : filters.thirtyDaysTo;
+
+      const learnerActions = store.actionReports.filter(
+        (a) =>
+          a.learnerId === learnerId &&
+          a.actionDate >= minDate &&
+          a.actionDate <= maxDate
+      );
+
+      const cohortConversationCalls = store.actionReports
+        .filter(
+          (a) =>
+            a.taskType === "call" &&
+            a.callSubtype !== "dictation" &&
+            a.totalScore !== null &&
+            a.actionDate >= filters.from &&
+            a.actionDate <= filters.to
+        )
+        .map((a) => ({
+          cefrLevel: a.cefrLevel,
+          totalScore: a.totalScore,
+          maxScore: a.maxScore,
+        }));
+
+      return buildLearnerProgressReport({
+        learner: {
+          id: learner.id,
+          fullName: learner.fullName,
+          englishLevel: learner.englishLevel,
+        },
+        learnerActions,
+        cohortConversationCalls,
+        filters,
+      });
     },
   };
 }

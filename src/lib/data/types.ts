@@ -6,6 +6,7 @@ import type { LearnerStatus, SubscriptionStatus } from "@/lib/domain/status";
 import type { LearnerFilters } from "@/lib/validation/filters";
 import type { FinanceOperationFilters } from "@/lib/validation/finance";
 import type { OperationFilters } from "@/lib/validation/operations";
+import type { ProgressReportFilters } from "@/lib/validation/progress-report";
 import type { TeacherFilters, TeacherStatus } from "@/lib/validation/teacher";
 
 export interface Plan {
@@ -533,6 +534,86 @@ export interface CreateActionReportInput {
 
 export type UpdateActionReportInput = Partial<CreateActionReportInput>;
 
+export interface ProgressCriteriaAverage {
+  key: "grammarScore" | "lexicalScore" | "pronunciationScore" | "fluencyScore";
+  label: string;
+  shortLabel: string;
+  avgScore: number | null;
+  maxScore: 2.5 | 5;
+  count: number;
+}
+
+export interface ConversationTrackMetrics {
+  scale: 10 | 20;
+  label: string;
+  callCount: number;
+  gradedCount: number;
+  avgScore: number | null;
+  maxScore: 10 | 20;
+  criteria: ProgressCriteriaAverage[];
+  cohortLevelLabel: string;
+  cohortAvgScore: number | null;
+  cohortCallCount: number;
+}
+
+export interface DictationProgressMetrics {
+  callCount: number;
+  gradedCount: number;
+  avgScore: number | null;
+  maxScore: 10;
+  avgDictationScore: number | null;
+  avgReadingPronunciationScore: number | null;
+}
+
+export interface WeakUnitTestItem {
+  id: string;
+  actionDate: string;
+  topicComment: string;
+  score: number;
+  maxScore: 50;
+  cefrLevel: CefrLevel | null;
+  teacherName: string;
+}
+
+export interface CohortBenchmark {
+  level: CefrLevel;
+  maxScore: 10 | 20;
+  avgScore: number | null;
+  callCount: number;
+}
+
+export interface LearnerProgressReport {
+  learnerId: string;
+  learnerName: string;
+  currentLevel: CefrLevel;
+  filters: ProgressReportFilters;
+  callsLast30Days: {
+    total: number;
+    conversations: number;
+    dictations: number;
+  };
+  timeframeCalls: {
+    total: number;
+    conversations: number;
+    dictations: number;
+  };
+  hasTransitionedAcrossScales: boolean;
+  trackA: ConversationTrackMetrics;
+  trackB: ConversationTrackMetrics;
+  currentCohortBenchmark: CohortBenchmark;
+  dictation: DictationProgressMetrics;
+  unitTests: {
+    takenCount: number;
+    gradedCount: number;
+    avgScore: number | null;
+    maxScore: 50;
+    weakestTests: WeakUnitTestItem[];
+  };
+  weekendActivitiesCount: number;
+  workoutsCount: number;
+  liveSessionsCount: number;
+}
+
 export interface OperationsRepository {
   list(filters: OperationFilters): Promise<PaginatedResult<ActionReport>>;
   getSummary(filters: OperationFilters): Promise<OperationsSummary>;
@@ -542,4 +623,8 @@ export interface OperationsRepository {
   update(id: string, input: UpdateActionReportInput): Promise<ActionReport>;
   remove(id: string): Promise<void>;
   exportRows(filters: Omit<OperationFilters, "page" | "size">): Promise<ActionReport[]>;
+  getLearnerProgressReport(
+    learnerId: string,
+    filters: ProgressReportFilters
+  ): Promise<LearnerProgressReport | null>;
 }

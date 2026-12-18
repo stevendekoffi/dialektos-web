@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { LearnerOverview } from "@/lib/data/types";
-import { formatAppDate, getTodayIsoInParis } from "@/lib/domain/renewal";
+import { formatAppDate } from "@/lib/domain/renewal";
 
 export interface ChurnLearnerDialogProps {
   open: boolean;
@@ -29,9 +29,7 @@ export function ChurnLearnerDialog({
   onOpenChange,
   learner,
 }: ChurnLearnerDialogProps) {
-  const [churnDate, setChurnDate] = React.useState<string>(() =>
-    getTodayIsoInParis()
-  );
+  const [churnDate, setChurnDate] = React.useState<string>("");
   const [note, setNote] = React.useState<string>("");
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
@@ -42,7 +40,7 @@ export function ChurnLearnerDialog({
   if (dialogKey !== prevKey) {
     setPrevKey(dialogKey);
     if (open && learner) {
-      setChurnDate(learner.churnedAt || getTodayIsoInParis());
+      setChurnDate(learner.churnedAt || "");
       setNote("");
       setError(null);
     }

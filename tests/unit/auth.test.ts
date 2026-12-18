@@ -81,17 +81,20 @@ describe("granular staff permissions", () => {
     expect(opsPerms).not.toContain("finance_ops:read");
     expect(opsPerms).not.toContain("finance_ops:write");
     expect(opsPerms).not.toContain("finance_ops:export");
+    expect(opsPerms).not.toContain("learners:progress_report");
     expect(opsPerms).not.toContain("plans:write");
     expect(opsPerms).not.toContain("learners:export");
     expect(opsPerms).not.toContain("operations:export");
 
     expect(hasPermission("ops", null, "finance:read")).toBe(false);
+    expect(hasPermission("ops", null, "learners:progress_report")).toBe(false);
     expect(hasPermission("ops", null, "finance_ops:read")).toBe(false);
     expect(hasPermission("ops", null, "finance_ops:write")).toBe(false);
     expect(hasPermission("ops", null, "finance_ops:export")).toBe(false);
     expect(hasPermission("ops", null, "learners:export")).toBe(false);
     expect(hasPermission("ops", null, "operations:export")).toBe(false);
     expect(hasPermission("admin", null, "finance:read")).toBe(true);
+    expect(hasPermission("admin", null, "learners:progress_report")).toBe(true);
     expect(hasPermission("admin", null, "finance_ops:read")).toBe(true);
     expect(hasPermission("admin", null, "finance_ops:write")).toBe(true);
     expect(hasPermission("admin", null, "finance_ops:export")).toBe(true);
@@ -109,6 +112,19 @@ describe("granular staff permissions", () => {
       "finance_ops:export"
     );
     expect(getRequiredPermissionForStaffPath("/learners")).toBe("learners:read");
+    expect(getRequiredPermissionForStaffPath("/learners/123/report")).toBe(
+      "learners:progress_report"
+    );
+    expect(
+      isStaffPathAllowed("ops", ["learners:read"], "/learners/123/report")
+    ).toBe(false);
+    expect(
+      isStaffPathAllowed(
+        "ops",
+        ["learners:read", "learners:progress_report"],
+        "/learners/123/report"
+      )
+    ).toBe(true);
     expect(getRequiredPermissionForStaffPath("/api/learners/export")).toBe(
       "learners:export"
     );

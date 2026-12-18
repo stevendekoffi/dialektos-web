@@ -21,7 +21,6 @@ import { formatFcfa } from "@/lib/domain/payment-methods";
 import {
   addDaysToIso,
   formatAppDate,
-  getTodayIsoInParis,
 } from "@/lib/domain/renewal";
 import { cn } from "@/lib/utils";
 
@@ -38,14 +37,10 @@ export function PauseLearnerDialog({
   onOpenChange,
   learner,
 }: PauseLearnerDialogProps) {
-  const [pausedAt, setPausedAt] = React.useState<string>(() =>
-    getTodayIsoInParis()
-  );
-  const [preset, setPreset] = React.useState<number | "custom">(14);
-  const [customDays, setCustomDays] = React.useState<string>("14");
-  const [pauseUntil, setPauseUntil] = React.useState<string>(() =>
-    addDaysToIso(getTodayIsoInParis(), 14)
-  );
+  const [pausedAt, setPausedAt] = React.useState<string>("");
+  const [preset, setPreset] = React.useState<number | "custom" | null>(null);
+  const [customDays, setCustomDays] = React.useState<string>("");
+  const [pauseUntil, setPauseUntil] = React.useState<string>("");
   const [note, setNote] = React.useState<string>("");
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
@@ -56,17 +51,24 @@ export function PauseLearnerDialog({
   if (dialogKey !== prevKey) {
     setPrevKey(dialogKey);
     if (open && learner) {
-      const today = getTodayIsoInParis();
-      const start = learner.pausedAt || today;
-      const days = learner.pauseDays ?? 14;
+      const start = learner.pausedAt || "";
+      const days = learner.pauseDays ?? null;
       setPausedAt(start);
-      if (PAUSE_PRESETS.includes(days as 7 | 14 | 30)) {
-        setPreset(days);
+      if (days !== null) {
+        if (PAUSE_PRESETS.includes(days as 7 | 14 | 30)) {
+          setPreset(days);
+        } else {
+          setPreset("custom");
+        }
+        setCustomDays(String(days));
       } else {
-        setPreset("custom");
+        setPreset(null);
+        setCustomDays("");
       }
-      setCustomDays(String(days));
-      setPauseUntil(learner.pauseUntil || addDaysToIso(start, days));
+      setPauseUntil(
+        learner.pauseUntil ||
+          (start && days !== null ? addDaysToIso(start, days) : "")
+      );
       setNote("");
       setError(null);
     }
@@ -75,7 +77,11 @@ export function PauseLearnerDialog({
   if (!learner) return null;
 
   const parsedDays =
-    preset === "custom" ? Number.parseInt(customDays, 10) : preset;
+    preset === "custom"
+      ? Number.parseInt(customDays, 10)
+      : preset !== null
+        ? preset
+        : Number.NaN;
   const validDays =
     Number.isFinite(parsedDays) && parsedDays >= 1 && parsedDays <= 730
       ? parsedDays
@@ -160,6 +166,10 @@ export function PauseLearnerDialog({
     e.preventDefault();
     if (!isValidPausedAt) {
       setError("Please enter a valid pause start date.");
+      return;
+    }
+    if (preset === null && !/^\d{4}-\d{2}-\d{2}$/.test(pauseUntil)) {
+      setError("Please choose a pause duration or expected return date.");
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(pauseUntil) || pauseUntil <= pausedAt) {

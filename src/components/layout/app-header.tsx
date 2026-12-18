@@ -116,7 +116,7 @@ export function AppHeader({ user }: { user?: HeaderUser }) {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white print:hidden">
       <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-6 md:gap-8">
           <DialektosLogo href={homeHref} />

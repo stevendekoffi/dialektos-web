@@ -3,6 +3,7 @@ import type { AppRole } from "@/lib/auth/paths";
 export const ALL_PERMISSIONS = [
   "learners:read",
   "learners:write",
+  "learners:progress_report",
   "learners:export",
   "teachers:read",
   "teachers:write",
@@ -49,6 +50,13 @@ export const PERMISSION_CATALOG: readonly PermissionMeta[] = [
     key: "learners:write",
     label: "Learners (Manage)",
     description: "Add, edit, pause, renew, and delete learners.",
+    category: "Operations",
+  },
+  {
+    key: "learners:progress_report",
+    label: "Learners — Progress Report (View)",
+    description:
+      "Access individual learner progress reports, speaking averages, CEFR benchmarks, and weak unit tests.",
     category: "Operations",
   },
   {
@@ -196,6 +204,9 @@ export function getRequiredPermissionForStaffPath(
   if (pathname === "/api/finance/operations/export") return "finance_ops:export";
   if (pathname === "/operations" || pathname.startsWith("/operations/")) {
     return "operations:read";
+  }
+  if (/^\/learners\/[^/]+\/report(?:\/|$)/.test(pathname)) {
+    return "learners:progress_report";
   }
   if (pathname === "/learners" || pathname.startsWith("/learners/")) {
     return "learners:read";

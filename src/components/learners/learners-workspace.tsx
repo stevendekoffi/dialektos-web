@@ -5,14 +5,9 @@ import { Download, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
-import { ChurnLearnerDialog } from "@/components/learners/churn-learner-dialog";
 import { LearnerFormDrawer } from "@/components/learners/learner-form";
 import { LearnersFilters } from "@/components/learners/learners-filters";
 import { LearnersTable } from "@/components/learners/learners-table";
-import { PauseLearnerDialog } from "@/components/learners/pause-learner-dialog";
-import { RecordCompletionDialog } from "@/components/learners/record-completion-dialog";
-import { RenewSubscriptionDialog } from "@/components/learners/renew-subscription-dialog";
-import { ResumeLearnerDialog } from "@/components/learners/resume-learner-dialog";
 import { SendEmailDialog } from "@/components/learners/send-email-dialog";
 import { Button } from "@/components/ui/button";
 import type {
@@ -43,25 +38,8 @@ export function LearnersWorkspace({
 }: LearnersWorkspaceProps) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [editingLearner, setEditingLearner] =
-    React.useState<LearnerOverview | null>(null);
-  const [renewDialogOpen, setRenewDialogOpen] = React.useState(false);
-  const [renewingLearner, setRenewingLearner] =
-    React.useState<LearnerOverview | null>(null);
-  const [completionDialogOpen, setCompletionDialogOpen] = React.useState(false);
-  const [completingLearner, setCompletingLearner] =
-    React.useState<LearnerOverview | null>(null);
   const [emailDialogOpen, setEmailDialogOpen] = React.useState(false);
   const [emailingLearner, setEmailingLearner] =
-    React.useState<LearnerOverview | null>(null);
-  const [pauseDialogOpen, setPauseDialogOpen] = React.useState(false);
-  const [pausingLearner, setPausingLearner] =
-    React.useState<LearnerOverview | null>(null);
-  const [resumeDialogOpen, setResumeDialogOpen] = React.useState(false);
-  const [resumingLearner, setResumingLearner] =
-    React.useState<LearnerOverview | null>(null);
-  const [churnDialogOpen, setChurnDialogOpen] = React.useState(false);
-  const [churningLearner, setChurningLearner] =
     React.useState<LearnerOverview | null>(null);
   const [isExporting, setIsExporting] = React.useState(false);
 
@@ -119,43 +97,12 @@ export function LearnersWorkspace({
   };
 
   const handleOpenAdd = () => {
-    setEditingLearner(null);
     setDrawerOpen(true);
-  };
-
-  const handleOpenEdit = (learner: LearnerOverview) => {
-    setEditingLearner(learner);
-    setDrawerOpen(true);
-  };
-
-  const handleOpenRenew = (learner: LearnerOverview) => {
-    setRenewingLearner(learner);
-    setRenewDialogOpen(true);
-  };
-
-  const handleOpenCompletion = (learner: LearnerOverview) => {
-    setCompletingLearner(learner);
-    setCompletionDialogOpen(true);
   };
 
   const handleOpenSendCustomEmail = (learner: LearnerOverview) => {
     setEmailingLearner(learner);
     setEmailDialogOpen(true);
-  };
-
-  const handleOpenPause = (learner: LearnerOverview) => {
-    setPausingLearner(learner);
-    setPauseDialogOpen(true);
-  };
-
-  const handleOpenResume = (learner: LearnerOverview) => {
-    setResumingLearner(learner);
-    setResumeDialogOpen(true);
-  };
-
-  const handleOpenChurn = (learner: LearnerOverview) => {
-    setChurningLearner(learner);
-    setChurnDialogOpen(true);
   };
 
   const handleResetFilters = () => {
@@ -197,12 +144,6 @@ export function LearnersWorkspace({
       <LearnersTable
         result={result}
         filters={filters}
-        onEditLearner={handleOpenEdit}
-        onRenewLearner={handleOpenRenew}
-        onRecordCompletion={handleOpenCompletion}
-        onPauseLearner={handleOpenPause}
-        onResumeLearner={handleOpenResume}
-        onChurnLearner={handleOpenChurn}
         onSendCustomEmail={handleOpenSendCustomEmail}
         onAddLearner={handleOpenAdd}
         onResetFilters={handleResetFilters}
@@ -211,40 +152,9 @@ export function LearnersWorkspace({
       <LearnerFormDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        learner={editingLearner}
+        learner={null}
         plans={plans}
         teachers={teachers}
-      />
-
-      <RenewSubscriptionDialog
-        open={renewDialogOpen}
-        onOpenChange={setRenewDialogOpen}
-        learner={renewingLearner}
-        plans={plans}
-      />
-
-      <RecordCompletionDialog
-        open={completionDialogOpen}
-        onOpenChange={setCompletionDialogOpen}
-        learner={completingLearner}
-      />
-
-      <PauseLearnerDialog
-        open={pauseDialogOpen}
-        onOpenChange={setPauseDialogOpen}
-        learner={pausingLearner}
-      />
-
-      <ResumeLearnerDialog
-        open={resumeDialogOpen}
-        onOpenChange={setResumeDialogOpen}
-        learner={resumingLearner}
-      />
-
-      <ChurnLearnerDialog
-        open={churnDialogOpen}
-        onOpenChange={setChurnDialogOpen}
-        learner={churningLearner}
       />
 
       <SendEmailDialog

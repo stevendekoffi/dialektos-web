@@ -14,9 +14,9 @@ export default async function StaffLayout({
   const { user } = await requireRole(STAFF_ROLES);
 
   return (
-    <div className="min-h-screen bg-surface-canvas">
+    <div className="min-h-screen bg-surface-canvas print:min-h-0 print:bg-white">
       <AppHeader user={user} />
-      <main className="mx-auto max-w-[1280px] px-4 py-7 sm:px-6">
+      <main className="mx-auto max-w-[1280px] px-4 py-7 sm:px-6 print:max-w-none print:px-0 print:py-0">
         {children}
       </main>
     </div>

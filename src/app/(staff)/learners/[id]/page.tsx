@@ -38,11 +38,16 @@ export default async function LearnerDetailPage({
     notFound();
   }
 
+  const canViewProgressReport = ctx.user.permissions.includes(
+    "learners:progress_report"
+  );
+
   return (
     <LearnerDetailView
       learner={learner}
       plans={plans}
       teachers={teachers}
+      canViewProgressReport={canViewProgressReport}
     />
   );
 }

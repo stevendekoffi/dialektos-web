@@ -44,7 +44,6 @@ import {
   type ActionTaskType,
   type CallSubtype,
 } from "@/lib/domain/operations";
-import { getTodayIsoInParis } from "@/lib/domain/renewal";
 import { cn } from "@/lib/utils";
 import {
   actionReportFormSchema,
@@ -109,7 +108,6 @@ export function ActionReportFormDrawer({
   const getInitialValues = React.useCallback((): z.input<
     typeof actionReportFormSchema
   > => {
-    const today = getTodayIsoInParis();
     const matchedLearner = report?.learnerId
       ? options.learners.find((l) => l.id === report.learnerId)
       : null;
@@ -121,8 +119,9 @@ export function ActionReportFormDrawer({
         : (report?.participantLabel ?? "");
 
     return {
-      actionDate: report?.actionDate ?? today,
-      taskType: report?.taskType ?? "call",
+      actionDate: report?.actionDate ?? "",
+      taskType:
+        report?.taskType ?? ("" as unknown as ActionTaskType),
       callSubtype:
         report?.taskType === "call"
           ? (report.callSubtype ?? "conversation")
@@ -130,7 +129,7 @@ export function ActionReportFormDrawer({
       teacherId: report?.teacherId ?? "",
       learnerId: report?.learnerId ?? "",
       participantLabel: initialGroupLabel,
-      cefrLevel: report?.cefrLevel ?? "B1",
+      cefrLevel: report?.cefrLevel ?? null,
       topicComment: report?.topicComment ?? "",
       grammarScore: report?.grammarScore ?? null,
       lexicalScore: report?.lexicalScore ?? null,
@@ -201,15 +200,26 @@ export function ActionReportFormDrawer({
     ],
   });
 
-  const activeTask = (taskType ?? "call") as ActionTaskType;
-  const activeSubtype = (callSubtype ?? "conversation") as CallSubtype;
-  const isDictation = activeTask === "call" && activeSubtype === "dictation";
-  const activeLevel = (cefrLevel ?? "B1") as CefrLevel;
+  const activeTask = (taskType || null) as ActionTaskType | null;
+  const activeLevel = (cefrLevel || null) as CefrLevel | null;
+  const isLevelA = activeLevel === "A1" || activeLevel === "A2";
+  const showCallTypeSelector = activeTask === "call" && isLevelA;
+  const activeSubtype = (
+    activeTask === "call" && activeLevel && !isLevelA
+      ? "conversation"
+      : callSubtype || null
+  ) as CallSubtype | null;
+  const isDictation =
+    activeTask === "call" && isLevelA && activeSubtype === "dictation";
+  const canShowCallGrading =
+    activeTask === "call" &&
+    Boolean(activeLevel) &&
+    (!isLevelA || Boolean(activeSubtype));
   const { maxTotal, maxPerCriterion } = getCallScaleForLevel(activeLevel);
   const effectiveMaxTotal = isDictation ? 10 : maxTotal;
 
   const liveTotal = computeActionTotalScore({
-    taskType: activeTask,
+    taskType: activeTask ?? "call",
     callSubtype: activeSubtype,
     level: activeLevel,
     grammarScore:
@@ -270,12 +280,34 @@ export function ActionReportFormDrawer({
     return list.slice(0, 25);
   }, [options.learners, learnerQuery]);
 
+  const syncCallSubtypeForLevel = (
+    nextTask: ActionTaskType | null,
+    nextLevel: CefrLevel | null
+  ) => {
+    if (nextTask !== "call") {
+      setValue("callSubtype", null);
+      return;
+    }
+    if (nextLevel && nextLevel !== "A1" && nextLevel !== "A2") {
+      setValue("callSubtype", "conversation", { shouldValidate: true });
+    } else if (nextLevel === "A1" || nextLevel === "A2") {
+      if (activeLevel !== "A1" && activeLevel !== "A2") {
+        setValue("callSubtype", null);
+      }
+    } else {
+      setValue("callSubtype", null);
+    }
+  };
+
   const handleTaskTypeChange = (nextTask: ActionTaskType) => {
     setValue("taskType", nextTask, { shouldValidate: true });
-    if (nextTask === "call" && !callSubtype) {
-      setValue("callSubtype", "conversation", { shouldValidate: true });
-    }
     if (nextTask !== "call") {
+      setValue("callSubtype", null);
+      return;
+    }
+    if (activeLevel && !isLevelA) {
+      setValue("callSubtype", "conversation", { shouldValidate: true });
+    } else if (!isEditing) {
       setValue("callSubtype", null);
     }
   };
@@ -295,12 +327,17 @@ export function ActionReportFormDrawer({
   const handlePickLearner = (learner: OperationsOptions["learners"][number]) => {
     setValue("learnerId", learner.id, { shouldValidate: true });
     setValue("cefrLevel", learner.englishLevel, { shouldValidate: true });
+    syncCallSubtypeForLevel(activeTask, learner.englishLevel);
     setLearnerQuery(learner.fullName);
     setLearnerListOpen(false);
   };
 
   const handleClearLearner = () => {
     setValue("learnerId", "", { shouldValidate: true });
+    if (!isEditing) {
+      setValue("cefrLevel", null);
+      syncCallSubtypeForLevel(activeTask, null);
+    }
     setLearnerQuery("");
     setLearnerListOpen(false);
   };
@@ -497,16 +534,21 @@ export function ActionReportFormDrawer({
                   );
                 })}
               </div>
+              {errors.taskType ? (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.taskType.message}
+                </p>
+              ) : null}
             </div>
 
-            {activeTask === "call" ? (
+            {showCallTypeSelector ? (
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-slate-700">
                   Call type <span className="text-rose-500">*</span>
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   {CALL_SUBTYPES.map((sub) => {
-                    const selected = (callSubtype ?? "conversation") === sub;
+                    const selected = callSubtype === sub;
                     return (
                       <button
                         key={sub}
@@ -677,13 +719,16 @@ export function ActionReportFormDrawer({
                     name="cefrLevel"
                     render={({ field }) => (
                       <Select
-                        value={field.value ?? "none"}
-                        onValueChange={(val) =>
-                          field.onChange(val === "none" ? null : val)
-                        }
+                        value={field.value ?? ""}
+                        onValueChange={(val) => {
+                          const nextLvl =
+                            val === "none" ? null : (val as CefrLevel);
+                          field.onChange(nextLvl);
+                          syncCallSubtypeForLevel(activeTask, nextLvl);
+                        }}
                       >
                         <SelectTrigger id="action-level">
-                          <SelectValue placeholder="Select level" />
+                          <SelectValue placeholder="Select CEFR level" />
                         </SelectTrigger>
                         <SelectContent>
                           {activeTask !== "call" ? (
@@ -721,7 +766,7 @@ export function ActionReportFormDrawer({
               />
             </div>
 
-            {activeTask === "call" ? (
+            {canShowCallGrading ? (
               <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>

@@ -34,7 +34,7 @@ export default function RootLayout({
       lang="en"
       className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-surface-canvas font-sans text-slate-900 antialiased">
+      <body className="min-h-screen bg-surface-canvas font-sans text-slate-900 antialiased print:min-h-0 print:bg-white">
         {children}
         <Toaster
           position="bottom-right"

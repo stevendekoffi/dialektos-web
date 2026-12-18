@@ -41,12 +41,6 @@ import {
 export interface LearnersTableProps {
   result: PaginatedResult<LearnerOverview>;
   filters: LearnerFilters;
-  onEditLearner: (learner: LearnerOverview) => void;
-  onRenewLearner: (learner: LearnerOverview) => void;
-  onRecordCompletion: (learner: LearnerOverview) => void;
-  onPauseLearner: (learner: LearnerOverview) => void;
-  onResumeLearner: (learner: LearnerOverview) => void;
-  onChurnLearner: (learner: LearnerOverview) => void;
   onSendCustomEmail: (learner: LearnerOverview) => void;
   onAddLearner: () => void;
   onResetFilters: () => void;
@@ -123,12 +117,6 @@ const SORTABLE_COLUMNS: ColumnDef[] = [
 export function LearnersTable({
   result,
   filters,
-  onEditLearner,
-  onRenewLearner,
-  onRecordCompletion,
-  onPauseLearner,
-  onResumeLearner,
-  onChurnLearner,
   onSendCustomEmail,
   onAddLearner,
   onResetFilters,
@@ -285,12 +273,6 @@ export function LearnersTable({
                     <TableCell className="text-center">
                       <RowActions
                         learner={learner}
-                        onEdit={onEditLearner}
-                        onRenew={onRenewLearner}
-                        onRecordCompletion={onRecordCompletion}
-                        onPause={onPauseLearner}
-                        onResume={onResumeLearner}
-                        onChurn={onChurnLearner}
                         onSendCustomEmail={onSendCustomEmail}
                       />
                     </TableCell>
@@ -323,12 +305,6 @@ export function LearnersTable({
                     <StatusBadge status={learner.status} />
                     <RowActions
                       learner={learner}
-                      onEdit={onEditLearner}
-                      onRenew={onRenewLearner}
-                      onRecordCompletion={onRecordCompletion}
-                      onPause={onPauseLearner}
-                      onResume={onResumeLearner}
-                      onChurn={onChurnLearner}
                       onSendCustomEmail={onSendCustomEmail}
                     />
                   </div>

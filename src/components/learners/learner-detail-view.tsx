@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   BellRing,
   Building2,
   Calendar,
@@ -66,6 +67,7 @@ export interface LearnerDetailViewProps {
   learner: LearnerDetail;
   plans: Plan[];
   teachers: Teacher[];
+  canViewProgressReport?: boolean;
 }
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
@@ -80,6 +82,7 @@ export function LearnerDetailView({
   learner,
   plans,
   teachers,
+  canViewProgressReport = false,
 }: LearnerDetailViewProps) {
   const [editOpen, setEditOpen] = React.useState(false);
   const [renewOpen, setRenewOpen] = React.useState(false);
@@ -254,6 +257,17 @@ export function LearnerDetailView({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
+              {canViewProgressReport ? (
+                <DropdownMenuItem asChild>
+                  <Link href={`/learners/${learner.id}/report`}>
+                    <BarChart3
+                      className="h-4 w-4 text-brand"
+                      aria-hidden="true"
+                    />
+                    View progress report
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
               {learner.status !== "active" ? (
                 <DropdownMenuItem onSelect={() => setResumeOpen(true)}>
                   <PlayCircle
@@ -674,9 +688,21 @@ export function LearnerDetailView({
 
         <aside className="space-y-6">
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Learning Details
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Learning Details
+              </h2>
+              {canViewProgressReport ? (
+                <Link
+                  href={`/learners/${learner.id}/report`}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+                >
+                  <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Progress Report
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              ) : null}
+            </div>
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <dt className="inline-flex items-center gap-1.5 text-slate-500">

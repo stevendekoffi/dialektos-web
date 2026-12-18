@@ -7,12 +7,14 @@ import {
   type ActionTaskType,
   type CallSubtype,
 } from "@/lib/domain/operations";
+import { buildLearnerProgressReport } from "@/lib/domain/progress-report";
 import { getTodayIsoInParis } from "@/lib/domain/renewal";
 import type { LearnerStatus } from "@/lib/domain/status";
 import { sanitizePostgrestOrTerm } from "@/lib/data/supabase/mappers";
 import type {
   ActionReport,
   CreateActionReportInput,
+  LearnerProgressReport,
   OperationsOptions,
   OperationsRepository,
   OperationsSummary,
@@ -23,6 +25,7 @@ import type {
   OperationFilters,
   OperationSortField,
 } from "@/lib/validation/operations";
+import type { ProgressReportFilters } from "@/lib/validation/progress-report";
 import type { TeacherStatus } from "@/lib/validation/teacher";
 
 const SORT_COLUMN_MAP: Record<OperationSortField, string> = {
@@ -576,6 +579,84 @@ export function createSupabaseOperationsRepository(
       }
 
       return ((data ?? []) as RawActionRow[]).map(mapActionRow);
+    },
+
+    async getLearnerProgressReport(
+      learnerId: string,
+      filters: ProgressReportFilters
+    ): Promise<LearnerProgressReport | null> {
+      const minDate =
+        filters.from < filters.thirtyDaysFrom
+          ? filters.from
+          : filters.thirtyDaysFrom;
+      const maxDate =
+        filters.to > filters.thirtyDaysTo ? filters.to : filters.thirtyDaysTo;
+
+      const [learnerRes, learnerActionsRes, cohortRes] = await Promise.all([
+        supabase
+          .from("learners")
+          .select("id, full_name, english_level")
+          .eq("id", learnerId)
+          .maybeSingle(),
+        supabase
+          .from("action_reports")
+          .select("*, teachers(full_name), learners(full_name)")
+          .eq("learner_id", learnerId)
+          .gte("action_date", minDate)
+          .lte("action_date", maxDate)
+          .order("action_date", { ascending: false })
+          .range(0, 9999),
+        supabase
+          .from("action_reports")
+          .select("cefr_level, total_score, max_score")
+          .eq("task_type", "call")
+          .or("call_subtype.eq.conversation,call_subtype.is.null")
+          .not("total_score", "is", null)
+          .gte("action_date", filters.from)
+          .lte("action_date", filters.to)
+          .range(0, 9999),
+      ]);
+
+      if (learnerRes.error) {
+        throw new Error(
+          `Failed to load learner for report: ${learnerRes.error.message}`
+        );
+      }
+      if (!learnerRes.data) {
+        return null;
+      }
+      if (learnerActionsRes.error) {
+        throw new Error(
+          `Failed to load learner actions: ${learnerActionsRes.error.message}`
+        );
+      }
+      if (cohortRes.error) {
+        throw new Error(
+          `Failed to load CEFR benchmark calls: ${cohortRes.error.message}`
+        );
+      }
+
+      const learnerActions = (
+        (learnerActionsRes.data ?? []) as RawActionRow[]
+      ).map(mapActionRow);
+
+      const cohortConversationCalls = (cohortRes.data ?? []).map((row) => ({
+        cefrLevel: (row.cefr_level ?? null) as CefrLevel | null,
+        totalScore:
+          row.total_score !== null ? Number(row.total_score) : null,
+        maxScore: row.max_score !== null ? Number(row.max_score) : null,
+      }));
+
+      return buildLearnerProgressReport({
+        learner: {
+          id: learnerRes.data.id,
+          fullName: learnerRes.data.full_name,
+          englishLevel: learnerRes.data.english_level as CefrLevel,
+        },
+        learnerActions,
+        cohortConversationCalls,
+        filters,
+      });
     },
   };
 }
