@@ -87,6 +87,8 @@ function toOverview(learner: LearnerDetail): LearnerOverview {
     status: learner.status,
     teacherId: learner.teacherId,
     teacherName: learner.teacherName,
+    classId: learner.classId ?? null,
+    className: learner.className ?? null,
     planId: learner.planId,
     planSlug: learner.planSlug,
     planName: learner.planName,
@@ -448,6 +450,10 @@ export function createMockLearnerRepository(
             )
           : null;
 
+      const matchedClass = input.classId
+        ? (store.classes.find((c) => c.id === input.classId) ?? null)
+        : null;
+
       const detail: LearnerDetail = {
         id,
         profileId: null,
@@ -462,6 +468,8 @@ export function createMockLearnerRepository(
         status: input.status,
         teacherId: teacher?.id ?? null,
         teacherName: teacher?.fullName ?? null,
+        classId: matchedClass?.id ?? null,
+        className: matchedClass?.name ?? null,
         planId: plan.id,
         planSlug: plan.slug,
         planName: plan.name,
@@ -689,6 +697,15 @@ export function createMockLearnerRepository(
         nextFrozen2ndDays = null;
       }
 
+      const nextClass =
+        input.classId !== undefined
+          ? input.classId
+            ? (store.classes.find((c) => c.id === input.classId) ?? null)
+            : null
+          : existing.classId
+            ? (store.classes.find((c) => c.id === existing.classId) ?? null)
+            : null;
+
       const updated: LearnerDetail = {
         ...existing,
         fullName: input.fullName?.trim() ?? existing.fullName,
@@ -711,6 +728,8 @@ export function createMockLearnerRepository(
         companyName: nextCompanyName,
         teacherId: teacher?.id ?? null,
         teacherName: teacher?.fullName ?? null,
+        classId: nextClass?.id ?? null,
+        className: nextClass?.name ?? null,
         enrolledAt: nextEnrolledAt,
         renewalDate: nextRenewal,
         churnedAt: nextChurnedAt,
@@ -1024,11 +1043,19 @@ export function createMockLearnerRepository(
           if (!sub.isSettled && sub.remainingAmountFcfa > 0 && next2nd) {
             shifted2ndDue = next2nd;
           }
+          const addedPauseDays = Math.max(
+            0,
+            differenceInCalendarDays(
+              parseISO(nextRenewal),
+              parseISO(sub.renewalDate)
+            )
+          );
           return {
             ...sub,
             status: "active",
             renewalDate: nextRenewal,
             secondPaymentDueDate: next2nd,
+            cyclePauseDays: (sub.cyclePauseDays ?? 0) + addedPauseDays,
             billingDays: Math.max(
               1,
               Math.min(

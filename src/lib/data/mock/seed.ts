@@ -6,10 +6,12 @@ import type {
   ActionReport,
   Company,
   FinanceOperationEntry,
+  LearnerCheckin,
   LearnerDetail,
   LearnerEvent,
   LiveSessionAttendance,
   Plan,
+  SchoolClass,
   Subscription,
   Teacher,
 } from "@/lib/data/types";
@@ -770,6 +772,8 @@ export interface MockStore {
   actionReports: ActionReport[];
   financeOperations: FinanceOperationEntry[];
   attendanceSessions: LiveSessionAttendance[];
+  classes: SchoolClass[];
+  checkins: LearnerCheckin[];
 }
 
 export function createSeedStore(referenceDate: Date = new Date()): MockStore {
@@ -943,5 +947,7 @@ export function createSeedStore(referenceDate: Date = new Date()): MockStore {
     actionReports: [],
     financeOperations: [],
     attendanceSessions: [],
+    classes: [],
+    checkins: [],
   };
 }

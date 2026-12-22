@@ -1,4 +1,5 @@
 import type { CefrLevel } from "@/lib/domain/cefr";
+import type { ClassTimePeriod } from "@/lib/domain/classes";
 import type { FinanceOperationFlow } from "@/lib/domain/finance-ops";
 import type { ActionTaskType, CallSubtype } from "@/lib/domain/operations";
 import type { DiscountType, PaymentMethod } from "@/lib/domain/payment-methods";
@@ -68,6 +69,7 @@ export interface Subscription {
   isSettled: boolean;
   kind: SubscriptionKind;
   billingDays: number;
+  cyclePauseDays?: number;
   startDate: string;
   renewalDate: string;
   status: SubscriptionStatus;
@@ -111,6 +113,8 @@ export interface LearnerOverview {
   status: LearnerStatus;
   teacherId: string | null;
   teacherName: string | null;
+  classId?: string | null;
+  className?: string | null;
   planId: string;
   planSlug: string;
   planName: string;
@@ -166,6 +170,7 @@ export interface CreateLearnerInput {
   status: LearnerStatus;
   companyName?: string | null;
   teacherId?: string | null;
+  classId?: string | null;
   enrolledAt?: string;
   renewalDate: string;
   paymentMode?: PaymentMode;
@@ -634,6 +639,7 @@ export interface LiveSessionAttendance {
   id: string;
   sessionDate: string; // YYYY-MM-DD
   cefrLevel: CefrLevel;
+  classId?: string | null;
   classLabel: string;
   topic: string;
   teacherId: string | null;
@@ -649,6 +655,7 @@ export interface LiveSessionAttendance {
 export interface SaveAttendanceInput {
   sessionDate: string;
   cefrLevel: CefrLevel;
+  classId?: string | null;
   classLabel?: string;
   topic?: string;
   teacherId?: string | null;
@@ -690,4 +697,161 @@ export interface OperationsRepository {
     learnerId: string,
     filters: ProgressReportFilters
   ): Promise<LearnerProgressReport | null>;
+}
+
+export interface ClassScheduleSlot {
+  id?: string;
+  dayOfWeek: number; // 1 = Monday .. 7 = Sunday
+  teacherId: string | null;
+  teacherName: string;
+  timePeriod: ClassTimePeriod | null;
+  sessionTime: string;
+}
+
+export interface SchoolClass {
+  id: string;
+  name: string;
+  isIndividual: boolean;
+  individualLearnerId: string | null;
+  individualLearnerName: string | null;
+  cefrLevel: CefrLevel | null;
+  sessionsPerWeek: number;
+  timePeriod: ClassTimePeriod | null;
+  sessionTime: string;
+  isActive: boolean;
+  schedules: ClassScheduleSlot[];
+  enrolledLearners: Array<{
+    id: string;
+    fullName: string;
+    englishLevel: CefrLevel;
+    status: LearnerStatus;
+  }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveClassInput {
+  name: string;
+  isIndividual: boolean;
+  individualLearnerId?: string | null;
+  cefrLevel?: CefrLevel | null;
+  sessionsPerWeek: number;
+  timePeriod?: ClassTimePeriod | null;
+  sessionTime?: string;
+  isActive?: boolean;
+  schedules: Array<{
+    dayOfWeek: number;
+    teacherId?: string | null;
+    timePeriod?: ClassTimePeriod | null;
+    sessionTime?: string;
+  }>;
+}
+
+export interface ClassRepository {
+  list(filters?: { activeOnly?: boolean }): Promise<SchoolClass[]>;
+  get(id: string): Promise<SchoolClass | null>;
+  create(input: SaveClassInput): Promise<SchoolClass>;
+  update(id: string, input: SaveClassInput): Promise<SchoolClass>;
+  remove(id: string): Promise<void>;
+}
+
+export type CheckinUrgency =
+  | "completed"
+  | "overdue"
+  | "due_today"
+  | "approaching"
+  | "upcoming";
+
+export interface LearnerCheckin {
+  id: string;
+  learnerId: string;
+  subscriptionId: string;
+  milestoneDay: number; // 30, 60, 90, 120, 150, 180
+  dueDate: string; // YYYY-MM-DD
+  checkedInDate: string; // YYYY-MM-DD
+  note: string;
+  actorName: string;
+  createdAt: string;
+}
+
+export interface LearnerCheckinMilestoneState {
+  milestoneDay: number;
+  subscriptionId: string;
+  dueDate: string;
+  daysUntilDue: number;
+  urgency: CheckinUrgency;
+  completedCheckin: LearnerCheckin | null;
+}
+
+export interface LearnerCheckinBoardItem {
+  learnerId: string;
+  learnerName: string;
+  learnerEmail: string;
+  englishLevel: CefrLevel;
+  planName: string;
+  classId: string | null;
+  className: string | null;
+  teacherId: string | null;
+  teacherName: string | null;
+  subscriptionId: string;
+  cycleStartDate: string;
+  cyclePauseDays: number;
+  milestoneDay: number;
+  dueDate: string;
+  daysUntilDue: number;
+  urgency: Exclude<CheckinUrgency, "upcoming" | "completed">;
+}
+
+export interface CompletedCheckinBoardItem extends LearnerCheckin {
+  learnerName: string;
+  learnerEmail: string;
+  englishLevel: CefrLevel;
+  className: string | null;
+  teacherName: string | null;
+}
+
+export interface CheckinBoardData {
+  dueItems: LearnerCheckinBoardItem[];
+  completedItems: CompletedCheckinBoardItem[];
+  counts: {
+    dueTotal: number;
+    milestone30: number;
+    milestone60: number;
+    milestone90Plus: number;
+    completedTotal: number;
+  };
+}
+
+export interface MarkCheckinInput {
+  learnerId: string;
+  subscriptionId: string;
+  milestoneDay: number;
+  dueDate: string;
+  checkedInDate?: string;
+  note?: string;
+}
+
+export interface BulkMarkCheckinsInput {
+  items: Array<{
+    learnerId: string;
+    subscriptionId: string;
+    milestoneDay: number;
+    dueDate: string;
+  }>;
+  checkedInDate?: string;
+  note?: string;
+}
+
+export interface CheckinRepository {
+  getBoardData(): Promise<CheckinBoardData>;
+  listByLearner(learnerId: string): Promise<LearnerCheckin[]>;
+  markCheckedIn(
+    input: MarkCheckinInput,
+    actorName: string
+  ): Promise<LearnerCheckin>;
+  markManyCheckedIn(
+    input: BulkMarkCheckinsInput,
+    actorName: string
+  ): Promise<LearnerCheckin[]>;
+  undoCheckin(checkinId: string): Promise<void>;
 }

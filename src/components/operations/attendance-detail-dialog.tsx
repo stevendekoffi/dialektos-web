@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Calendar, GraduationCap, Pencil } from "lucide-react";
 import { LevelBadge } from "@/components/learners/level-badge";
 import { Badge } from "@/components/ui/badge";
@@ -111,7 +112,12 @@ export function AttendanceDetailDialog({
                 {session.entries.map((entry) => (
                   <tr key={entry.id}>
                     <td className="px-4 py-2.5 font-medium text-slate-800">
-                      {entry.learnerName}
+                      <Link
+                        href={`/learners/${entry.learnerId}`}
+                        className="hover:text-brand hover:underline"
+                      >
+                        {entry.learnerName}
+                      </Link>
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <Badge

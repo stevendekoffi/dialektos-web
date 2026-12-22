@@ -116,6 +116,110 @@ export type Database = {
           },
         ]
       }
+      class_schedules: {
+        Row: {
+          class_id: string
+          created_at: string
+          day_of_week: number
+          id: string
+          session_time: string
+          teacher_id: string | null
+          time_period: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          class_id: string
+          created_at?: string
+          day_of_week: number
+          id?: string
+          session_time?: string
+          teacher_id?: string | null
+          time_period?: string | null
+        }
+        Update: {
+          class_id?: string
+          created_at?: string
+          day_of_week?: number
+          id?: string
+          session_time?: string
+          teacher_id?: string | null
+          time_period?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_schedules_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "class_schedules_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classes: {
+        Row: {
+          cefr_level: Database["public"]["Enums"]["cefr_level"] | null
+          created_at: string
+          id: string
+          individual_learner_id: string | null
+          is_active: boolean
+          is_individual: boolean
+          name: string
+          session_time: string
+          sessions_per_week: number
+          time_period: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
+          created_at?: string
+          id?: string
+          individual_learner_id?: string | null
+          is_active?: boolean
+          is_individual?: boolean
+          name: string
+          session_time?: string
+          sessions_per_week?: number
+          time_period?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
+          created_at?: string
+          id?: string
+          individual_learner_id?: string | null
+          is_active?: boolean
+          is_individual?: boolean
+          name?: string
+          session_time?: string
+          sessions_per_week?: number
+          time_period?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classes_individual_learner_id_fkey"
+            columns: ["individual_learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classes_individual_learner_id_fkey"
+            columns: ["individual_learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners_overview"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       finance_operations_entries: {
         Row: {
           amount_fcfa: number
@@ -166,6 +270,65 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learner_checkins: {
+        Row: {
+          actor_name: string
+          checked_in_date: string
+          created_at: string
+          due_date: string
+          id: string
+          learner_id: string
+          milestone_day: number
+          note: string
+          subscription_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_name?: string
+          checked_in_date?: string
+          created_at?: string
+          due_date: string
+          id?: string
+          learner_id: string
+          milestone_day: number
+          note?: string
+          subscription_id: string
+        }
+        Update: {
+          actor_name?: string
+          checked_in_date?: string
+          created_at?: string
+          due_date?: string
+          id?: string
+          learner_id?: string
+          milestone_day?: number
+          note?: string
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learner_checkins_learner_id_fkey"
+            columns: ["learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learner_checkins_learner_id_fkey"
+            columns: ["learner_id"]
+            isOneToOne: false
+            referencedRelation: "learners_overview"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learner_checkins_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
             referencedColumns: ["id"]
           },
         ]
@@ -286,6 +449,7 @@ export type Database = {
       learners: {
         Row: {
           churned_at: string | null
+          class_id: string | null
           company_name: string | null
           country_code: string
           created_at: string
@@ -311,6 +475,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           churned_at?: string | null
+          class_id?: string | null
           company_name?: string | null
           country_code: string
           created_at?: string
@@ -335,6 +500,7 @@ export type Database = {
         }
         Update: {
           churned_at?: string | null
+          class_id?: string | null
           company_name?: string | null
           country_code?: string
           created_at?: string
@@ -358,6 +524,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "learners_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "learners_created_by_fkey"
             columns: ["created_by"]
@@ -434,6 +607,7 @@ export type Database = {
       live_session_attendances: {
         Row: {
           cefr_level: Database["public"]["Enums"]["cefr_level"]
+          class_id: string | null
           class_label: string
           created_at: string
           created_by: string | null
@@ -447,6 +621,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           cefr_level: Database["public"]["Enums"]["cefr_level"]
+          class_id?: string | null
           class_label?: string
           created_at?: string
           created_by?: string | null
@@ -459,6 +634,7 @@ export type Database = {
         }
         Update: {
           cefr_level?: Database["public"]["Enums"]["cefr_level"]
+          class_id?: string | null
           class_label?: string
           created_at?: string
           created_by?: string | null
@@ -470,6 +646,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "live_session_attendances_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "live_session_attendances_created_by_fkey"
             columns: ["created_by"]
@@ -572,6 +755,7 @@ export type Database = {
           billing_days: number
           cefr_level: Database["public"]["Enums"]["cefr_level"] | null
           created_at: string
+          cycle_pause_days: number
           discount_fcfa: number
           discount_type: string
           discount_value: number
@@ -596,6 +780,7 @@ export type Database = {
           billing_days: number
           cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
           created_at?: string
+          cycle_pause_days?: number
           discount_fcfa?: number
           discount_type?: string
           discount_value?: number
@@ -619,6 +804,7 @@ export type Database = {
           billing_days?: number
           cefr_level?: Database["public"]["Enums"]["cefr_level"] | null
           created_at?: string
+          cycle_pause_days?: number
           discount_fcfa?: number
           discount_type?: string
           discount_value?: number
@@ -763,6 +949,8 @@ export type Database = {
       learners_overview: {
         Row: {
           churned_at: string | null
+          class_id: string | null
+          class_name: string | null
           company_name: string | null
           country_code: string | null
           created_at: string | null
@@ -797,6 +985,13 @@ export type Database = {
         }
         ComputedFields: never
         Relationships: [
+          {
+            foreignKeyName: "learners_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "learners_profile_id_fkey"
             columns: ["profile_id"]

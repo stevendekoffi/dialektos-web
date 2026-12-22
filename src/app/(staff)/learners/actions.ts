@@ -43,6 +43,10 @@ export async function createLearnerAction(
       const teacherIdErr = assertValidRecordId(parsed.data.teacherId, "Teacher");
       if (teacherIdErr) return { ok: false, error: teacherIdErr };
     }
+    if (parsed.data.classId) {
+      const classIdErr = assertValidRecordId(parsed.data.classId, "Class");
+      if (classIdErr) return { ok: false, error: classIdErr };
+    }
 
     const repo = getLearnerRepository(ctx.supabase);
     if (
@@ -70,6 +74,8 @@ export async function createLearnerAction(
     revalidatePath("/learners");
     revalidatePath("/finance");
     revalidatePath("/dashboard");
+    revalidatePath("/operations/classes");
+    revalidatePath("/operations/schedule");
     return { ok: true, data: created };
   } catch (err) {
     return {
@@ -99,12 +105,22 @@ export async function updateLearnerAction(
 
   try {
     const ctx = await requireStaffAction(STAFF_ROLES, "learners:write");
+    if (parsed.data.teacherId) {
+      const teacherIdErr = assertValidRecordId(parsed.data.teacherId, "Teacher");
+      if (teacherIdErr) return { ok: false, error: teacherIdErr };
+    }
+    if (parsed.data.classId) {
+      const classIdErr = assertValidRecordId(parsed.data.classId, "Class");
+      if (classIdErr) return { ok: false, error: classIdErr };
+    }
     const repo = getLearnerRepository(ctx.supabase);
     const updated = await repo.update(id, parsed.data, ctx.user.fullName);
     revalidatePath("/learners");
     revalidatePath(`/learners/${id}`);
     revalidatePath("/finance");
     revalidatePath("/dashboard");
+    revalidatePath("/operations/classes");
+    revalidatePath("/operations/schedule");
     return { ok: true, data: updated };
   } catch (err) {
     return {

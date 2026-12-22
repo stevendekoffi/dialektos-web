@@ -29,7 +29,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { LearnerOverview, Plan, Teacher } from "@/lib/data/types";
+import type {
+  LearnerOverview,
+  Plan,
+  SchoolClass,
+  Teacher,
+} from "@/lib/data/types";
 import { CEFR_LEVELS, formatCefrLabel } from "@/lib/domain/cefr";
 import {
   computeDiscountBreakdown,
@@ -59,6 +64,7 @@ export interface LearnerFormDrawerProps {
   learner?: LearnerOverview | null;
   plans: Plan[];
   teachers: Teacher[];
+  classes?: SchoolClass[];
 }
 
 function formatFcfa(amount: number): string {
@@ -71,6 +77,7 @@ export function LearnerFormDrawer({
   learner,
   plans,
   teachers,
+  classes = [],
 }: LearnerFormDrawerProps) {
   const isEditing = Boolean(learner);
   const [serverError, setServerError] = React.useState<string | null>(null);
@@ -115,6 +122,7 @@ export function LearnerFormDrawer({
       status: learner?.status ?? "active",
       companyName: learner?.companyName ?? "",
       teacherId: learner?.teacherId ?? null,
+      classId: learner?.classId ?? null,
       enrolledAt: enrolled,
       renewalDate: learner?.renewalDate ?? "",
       paymentMode: "full",
@@ -1079,37 +1087,73 @@ export function LearnerFormDrawer({
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="learner-teacher"
-                className="mb-1.5 block text-xs font-medium text-slate-700"
-              >
-                Assigned teacher
-              </label>
-              <Controller
-                control={control}
-                name="teacherId"
-                render={({ field }) => (
-                  <Select
-                    value={field.value ?? "none"}
-                    onValueChange={(val) =>
-                      field.onChange(val === "none" ? null : val)
-                    }
-                  >
-                    <SelectTrigger id="learner-teacher">
-                      <SelectValue placeholder="Unassigned" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">Unassigned</SelectItem>
-                      {teachers.map((teacher) => (
-                        <SelectItem key={teacher.id} value={teacher.id}>
-                          {teacher.fullName}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="learner-teacher"
+                  className="mb-1.5 block text-xs font-medium text-slate-700"
+                >
+                  Assigned teacher
+                </label>
+                <Controller
+                  control={control}
+                  name="teacherId"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value ?? "none"}
+                      onValueChange={(val) =>
+                        field.onChange(val === "none" ? null : val)
+                      }
+                    >
+                      <SelectTrigger id="learner-teacher">
+                        <SelectValue placeholder="Unassigned" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Unassigned</SelectItem>
+                        {teachers.map((teacher) => (
+                          <SelectItem key={teacher.id} value={teacher.id}>
+                            {teacher.fullName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="learner-class"
+                  className="mb-1.5 block text-xs font-medium text-slate-700"
+                >
+                  Class (optional)
+                </label>
+                <Controller
+                  control={control}
+                  name="classId"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value ?? "none"}
+                      onValueChange={(val) =>
+                        field.onChange(val === "none" ? null : val)
+                      }
+                    >
+                      <SelectTrigger id="learner-class">
+                        <SelectValue placeholder="Unassigned / None" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Unassigned / None</SelectItem>
+                        {classes.map((cls) => (
+                          <SelectItem key={cls.id} value={cls.id}>
+                            {cls.name}
+                            {cls.cefrLevel ? ` (${cls.cefrLevel})` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </div>
             </div>
 
             <div>

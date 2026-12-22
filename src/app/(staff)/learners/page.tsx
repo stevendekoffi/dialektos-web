@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LearnersWorkspace } from "@/components/learners/learners-workspace";
 import { requirePermission } from "@/lib/auth/session";
-import { getLearnerRepository } from "@/lib/data";
+import { getClassRepository, getLearnerRepository } from "@/lib/data";
 import { parseLearnerFilters } from "@/lib/validation/filters";
 
 export const metadata: Metadata = {
@@ -23,11 +23,13 @@ export default async function LearnersPage({
   const resolvedParams = await searchParams;
   const filters = parseLearnerFilters(resolvedParams);
   const repo = getLearnerRepository(ctx.supabase);
+  const classRepo = getClassRepository(ctx.supabase);
 
-  const [result, plans, teachers] = await Promise.all([
+  const [result, plans, teachers, classes] = await Promise.all([
     repo.list(filters),
     repo.listPlans(),
     repo.listTeachers(),
+    classRepo.list({ activeOnly: true }),
   ]);
 
   const canExport = ctx.user.permissions.includes("learners:export");
@@ -38,6 +40,7 @@ export default async function LearnersPage({
       filters={filters}
       plans={plans}
       teachers={teachers}
+      classes={classes}
       canExport={canExport}
     />
   );

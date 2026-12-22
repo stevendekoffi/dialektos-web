@@ -66,6 +66,7 @@ export function createMockAttendanceRepository(
       id,
       sessionDate: input.sessionDate.slice(0, 10),
       cefrLevel: input.cefrLevel,
+      classId: input.classId ?? null,
       classLabel: (input.classLabel ?? "").trim(),
       topic: (input.topic ?? "").trim(),
       teacherId: teacher?.id ?? input.teacherId ?? null,

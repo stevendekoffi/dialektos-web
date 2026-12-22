@@ -30,6 +30,7 @@ import {
 import type {
   LiveSessionAttendance,
   OperationsOptions,
+  SchoolClass,
 } from "@/lib/data/types";
 import {
   CEFR_LEVELS,
@@ -48,6 +49,7 @@ export interface TrackAttendanceDrawerProps {
   onOpenChange: (open: boolean) => void;
   session?: LiveSessionAttendance | null;
   options: OperationsOptions;
+  classes?: SchoolClass[];
 }
 
 interface RosterRow {
@@ -70,11 +72,13 @@ export function TrackAttendanceDrawer({
   onOpenChange,
   session,
   options,
+  classes = [],
 }: TrackAttendanceDrawerProps) {
   const isEditing = Boolean(session);
 
   const [sessionDate, setSessionDate] = React.useState("");
   const [isIndividual, setIsIndividual] = React.useState(false);
+  const [selectedClassId, setSelectedClassId] = React.useState("");
   const [cefrLevel, setCefrLevel] = React.useState<CefrLevel | "">("");
   const [classLabel, setClassLabel] = React.useState("");
   const [topic, setTopic] = React.useState("");
@@ -121,6 +125,7 @@ export function TrackAttendanceDrawer({
           session.classLabel.startsWith("Individual");
         setSessionDate(session.sessionDate);
         setIsIndividual(looksIndividual);
+        setSelectedClassId(session.classId ?? "");
         setCefrLevel(session.cefrLevel);
         setClassLabel(session.classLabel);
         setTopic(session.topic);
@@ -165,6 +170,7 @@ export function TrackAttendanceDrawer({
       } else {
         setSessionDate("");
         setIsIndividual(false);
+        setSelectedClassId("");
         setCefrLevel("");
         setClassLabel("");
         setTopic("");
@@ -217,8 +223,14 @@ export function TrackAttendanceDrawer({
     return roster.filter((r) => normalizeSearch(r.learnerName).includes(q));
   }, [roster, rosterSearch]);
 
+  const activeGroupClasses = React.useMemo(
+    () => classes.filter((c) => c.isActive && !c.isIndividual),
+    [classes]
+  );
+
   const handleToggleIndividual = (checked: boolean) => {
     setIsIndividual(checked);
+    setSelectedClassId("");
     setServerError(null);
     if (checked) {
       setRoster([]);
@@ -231,9 +243,40 @@ export function TrackAttendanceDrawer({
     }
   };
 
+  const handleClassChange = (nextVal: string) => {
+    if (nextVal === "none") {
+      setSelectedClassId("");
+      return;
+    }
+    const picked = classes.find((c) => c.id === nextVal);
+    if (!picked) {
+      setSelectedClassId("");
+      return;
+    }
+    setSelectedClassId(picked.id);
+    setClassLabel(picked.name);
+    if (picked.cefrLevel) {
+      setCefrLevel(picked.cefrLevel);
+    }
+    const existingById = new Map(roster.map((r) => [r.learnerId, r.status]));
+    const classMembers = picked.enrolledLearners
+      .filter((l) => l.status === "active")
+      .sort((a, b) => a.fullName.localeCompare(b.fullName))
+      .map<RosterRow>((l) => ({
+        learnerId: l.id,
+        learnerName: l.fullName,
+        learnerLevel: l.englishLevel,
+        status: existingById.get(l.id) ?? null,
+      }));
+    setRoster(classMembers);
+  };
+
   const handleLevelChange = (nextVal: string) => {
     const nextLevel = nextVal as CefrLevel;
     setCefrLevel(nextLevel);
+    if (selectedClassId) {
+      return;
+    }
     const existingById = new Map(roster.map((r) => [r.learnerId, r.status]));
     const activeForLevel = options.learners
       .filter((l) => l.status === "active" && l.englishLevel === nextLevel)
@@ -335,6 +378,7 @@ export function TrackAttendanceDrawer({
       setServerError(null);
       const payload = {
         sessionDate,
+        classId: null,
         cefrLevel: selectedIndividual.englishLevel,
         classLabel: `Individual — ${selectedIndividual.fullName}`,
         topic,
@@ -384,6 +428,7 @@ export function TrackAttendanceDrawer({
     setServerError(null);
     const payload = {
       sessionDate,
+      classId: selectedClassId || null,
       cefrLevel,
       classLabel,
       topic,
@@ -607,116 +652,149 @@ export function TrackAttendanceDrawer({
             </div>
 
             {!isIndividual ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="att-class-label"
-                    className="mb-1.5 block text-xs font-medium text-slate-700"
-                  >
-                    Class / Group label
-                  </label>
-                  <Input
-                    id="att-class-label"
-                    value={classLabel}
-                    onChange={(e) => setClassLabel(e.target.value)}
-                    placeholder="e.g. A2A, B1C, A2 Mon/Wed..."
-                  />
-                </div>
+              <div className="space-y-4">
+                {activeGroupClasses.length > 0 ? (
+                  <div>
+                    <label
+                      htmlFor="att-class-select"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Class (optional)
+                    </label>
+                    <Select
+                      value={selectedClassId || "none"}
+                      onValueChange={handleClassChange}
+                    >
+                      <SelectTrigger id="att-class-select">
+                        <SelectValue placeholder="None — load by CEFR level" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">
+                          None — load by CEFR level
+                        </SelectItem>
+                        {activeGroupClasses.map((cls) => (
+                          <SelectItem key={cls.id} value={cls.id}>
+                            {cls.name}
+                            {cls.cefrLevel ? ` (${cls.cefrLevel})` : ""} ·{" "}
+                            {cls.enrolledLearners.length} learners
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
 
-                <div className="relative">
-                  <label
-                    htmlFor="att-owner-search"
-                    className="mb-1.5 block text-xs font-medium text-slate-700"
-                  >
-                    Owner (Teacher)
-                  </label>
-                  <div className="relative">
-                    <Search
-                      className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                      aria-hidden="true"
-                    />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="att-class-label"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
+                    >
+                      Class / Group label
+                    </label>
                     <Input
-                      id="att-owner-search"
-                      type="text"
-                      autoComplete="off"
-                      value={ownerQuery}
-                      placeholder="Type teacher name..."
-                      className="pl-8 pr-8"
-                      onFocus={() => setOwnerListOpen(true)}
-                      onBlur={() => setOwnerListOpen(false)}
-                      onChange={(e) => {
-                        setOwnerQuery(e.target.value);
-                        setOwnerListOpen(true);
-                        if (teacherId) setTeacherId("");
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") setOwnerListOpen(false);
-                      }}
+                      id="att-class-label"
+                      value={classLabel}
+                      onChange={(e) => setClassLabel(e.target.value)}
+                      placeholder="e.g. A2A, B1C, A2 Mon/Wed..."
                     />
-                    {ownerQuery ? (
-                      <button
-                        type="button"
-                        aria-label="Clear owner"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setTeacherId("");
-                          setOwnerQuery("");
-                          setOwnerListOpen(false);
-                        }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    ) : null}
                   </div>
 
-                  {ownerListOpen ? (
-                    <div
-                      role="listbox"
-                      aria-label="Matching teachers"
-                      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-44 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+                  <div className="relative">
+                    <label
+                      htmlFor="att-owner-search"
+                      className="mb-1.5 block text-xs font-medium text-slate-700"
                     >
-                      {matchingTeachers.length === 0 ? (
-                        <p className="px-2.5 py-2 text-xs text-slate-500">
-                          No matching teacher found.
-                        </p>
-                      ) : (
-                        matchingTeachers.map((teacher) => {
-                          const isPicked = teacher.id === teacherId;
-                          return (
-                            <button
-                              key={teacher.id}
-                              type="button"
-                              role="option"
-                              aria-selected={isPicked}
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                setTeacherId(teacher.id);
-                                setOwnerQuery(teacher.fullName);
-                                setOwnerListOpen(false);
-                              }}
-                              className={cn(
-                                "flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition-colors",
-                                isPicked
-                                  ? "bg-brand/10 font-semibold text-brand"
-                                  : "text-slate-700 hover:bg-slate-100"
-                              )}
-                            >
-                              <span className="truncate">
-                                {teacher.fullName}
-                              </span>
-                              {isPicked ? (
-                                <Check
-                                  className="h-3.5 w-3.5 text-brand"
-                                  aria-hidden="true"
-                                />
-                              ) : null}
-                            </button>
-                          );
-                        })
-                      )}
+                      Owner (Teacher)
+                    </label>
+                    <div className="relative">
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        id="att-owner-search"
+                        type="text"
+                        autoComplete="off"
+                        value={ownerQuery}
+                        placeholder="Type teacher name..."
+                        className="pl-8 pr-8"
+                        onFocus={() => setOwnerListOpen(true)}
+                        onBlur={() => setOwnerListOpen(false)}
+                        onChange={(e) => {
+                          setOwnerQuery(e.target.value);
+                          setOwnerListOpen(true);
+                          if (teacherId) setTeacherId("");
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setOwnerListOpen(false);
+                        }}
+                      />
+                      {ownerQuery ? (
+                        <button
+                          type="button"
+                          aria-label="Clear owner"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setTeacherId("");
+                            setOwnerQuery("");
+                            setOwnerListOpen(false);
+                          }}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
                     </div>
-                  ) : null}
+
+                    {ownerListOpen ? (
+                      <div
+                        role="listbox"
+                        aria-label="Matching teachers"
+                        className="absolute left-0 right-0 top-full z-30 mt-1 max-h-44 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+                      >
+                        {matchingTeachers.length === 0 ? (
+                          <p className="px-2.5 py-2 text-xs text-slate-500">
+                            No matching teacher found.
+                          </p>
+                        ) : (
+                          matchingTeachers.map((teacher) => {
+                            const isPicked = teacher.id === teacherId;
+                            return (
+                              <button
+                                key={teacher.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isPicked}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setTeacherId(teacher.id);
+                                  setOwnerQuery(teacher.fullName);
+                                  setOwnerListOpen(false);
+                                }}
+                                className={cn(
+                                  "flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs transition-colors",
+                                  isPicked
+                                    ? "bg-brand/10 font-semibold text-brand"
+                                    : "text-slate-700 hover:bg-slate-100"
+                                )}
+                              >
+                                <span className="truncate">
+                                  {teacher.fullName}
+                                </span>
+                                {isPicked ? (
+                                  <Check
+                                    className="h-3.5 w-3.5 text-brand"
+                                    aria-hidden="true"
+                                  />
+                                ) : null}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             ) : null}
@@ -912,10 +990,10 @@ export function TrackAttendanceDrawer({
                   ) : null}
                 </div>
 
-                {!cefrLevel ? (
+                {!cefrLevel && !selectedClassId && roster.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">
-                    Select a <strong>CEFR Level</strong> above to load active
-                    learners for attendance.
+                    Select a <strong>Class</strong> or <strong>CEFR Level</strong>{" "}
+                    above to load active learners for attendance.
                   </p>
                 ) : (
                   <>

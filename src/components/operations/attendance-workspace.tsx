@@ -56,6 +56,7 @@ import type {
   AttendanceListResult,
   LiveSessionAttendance,
   OperationsOptions,
+  SchoolClass,
 } from "@/lib/data/types";
 import { CEFR_LEVELS, formatCefrLabel, type CefrLevel } from "@/lib/domain/cefr";
 import { formatAppDate } from "@/lib/domain/renewal";
@@ -71,6 +72,7 @@ export interface AttendanceWorkspaceProps {
   years: string[];
   months: string[];
   options: OperationsOptions;
+  classes?: SchoolClass[];
   canWrite: boolean;
 }
 
@@ -103,6 +105,7 @@ export function AttendanceWorkspace({
   years,
   months,
   options,
+  classes = [],
   canWrite,
 }: AttendanceWorkspaceProps) {
   const router = useRouter();
@@ -722,6 +725,7 @@ export function AttendanceWorkspace({
         onOpenChange={setDrawerOpen}
         session={editingSession}
         options={options}
+        classes={classes}
       />
 
       <AttendanceDetailDialog

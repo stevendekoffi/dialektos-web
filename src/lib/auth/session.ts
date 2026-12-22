@@ -113,6 +113,36 @@ export async function requirePermission(
   return ctx;
 }
 
+export async function requireAnyPermission(
+  permissions: readonly AppPermission[]
+): Promise<AuthContext> {
+  const ctx = await requireRole(STAFF_ROLES);
+  if (!permissions.some((p) => ctx.user.permissions.includes(p))) {
+    const fallback = isStaffRole(ctx.user.role)
+      ? getFirstAllowedStaffPath(ctx.user.role, ctx.user.permissions)
+      : getDefaultRouteForRole(ctx.user.role);
+    redirect(fallback);
+  }
+  return ctx;
+}
+
+export async function requireAnyStaffAction(
+  allowedRoles: readonly AppRole[] = STAFF_ROLES,
+  requiredPermissions: readonly AppPermission[]
+): Promise<AuthContext> {
+  const ctx = await getCurrentUser();
+  if (!ctx) {
+    throw new Error("Authentication required. Please sign in again.");
+  }
+  if (!allowedRoles.includes(ctx.user.role)) {
+    throw new Error("You do not have permission to perform this action.");
+  }
+  if (!requiredPermissions.some((p) => ctx.user.permissions.includes(p))) {
+    throw new Error("You do not have permission to perform this action.");
+  }
+  return ctx;
+}
+
 export async function requireStaffAction(
   allowedRoles: readonly AppRole[] = STAFF_ROLES,
   requiredPermission?: AppPermission

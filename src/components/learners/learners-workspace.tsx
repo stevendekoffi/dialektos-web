@@ -14,6 +14,7 @@ import type {
   LearnerOverview,
   PaginatedResult,
   Plan,
+  SchoolClass,
   Teacher,
 } from "@/lib/data/types";
 import {
@@ -26,6 +27,7 @@ export interface LearnersWorkspaceProps {
   filters: LearnerFilters;
   plans: Plan[];
   teachers: Teacher[];
+  classes?: SchoolClass[];
   canExport?: boolean;
 }
 
@@ -34,6 +36,7 @@ export function LearnersWorkspace({
   filters,
   plans,
   teachers,
+  classes = [],
   canExport = false,
 }: LearnersWorkspaceProps) {
   const router = useRouter();
@@ -155,6 +158,7 @@ export function LearnersWorkspace({
         learner={null}
         plans={plans}
         teachers={teachers}
+        classes={classes}
       />
 
       <SendEmailDialog

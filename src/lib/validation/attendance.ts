@@ -170,6 +170,7 @@ export const attendanceFormSchema = z.object({
   cefrLevel: z.enum(CEFR_LEVELS, {
     error: "Please select the CEFR level for this live session.",
   }),
+  classId: z.string().trim().optional().nullable(),
   classLabel: z
     .string()
     .trim()

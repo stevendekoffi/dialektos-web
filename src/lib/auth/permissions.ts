@@ -2,6 +2,7 @@ import type { AppRole } from "@/lib/auth/paths";
 
 export const ALL_PERMISSIONS = [
   "learners:read",
+  "learners:profile",
   "learners:write",
   "learners:progress_report",
   "learners:export",
@@ -23,6 +24,7 @@ export type AppPermission = (typeof ALL_PERMISSIONS)[number];
 
 export const DEFAULT_OPS_PERMISSIONS: readonly AppPermission[] = [
   "learners:read",
+  "learners:profile",
   "learners:write",
   "teachers:read",
   "teachers:write",
@@ -42,8 +44,15 @@ export interface PermissionMeta {
 export const PERMISSION_CATALOG: readonly PermissionMeta[] = [
   {
     key: "learners:read",
-    label: "Learners (View)",
-    description: "Browse learners directory and individual profiles.",
+    label: "Learners Directory (View)",
+    description: "Browse the full learners list and search directory (/learners).",
+    category: "Operations",
+  },
+  {
+    key: "learners:profile",
+    label: "Learners — Individual Profile (View)",
+    description:
+      "Open an individual learner's profile (/learners/[id]) from Operations, Schedule, Classes, Check-ins, or Teachers without accessing the full directory.",
     category: "Operations",
   },
   {
@@ -148,6 +157,25 @@ export function canAccessFinanceOperations(
   );
 }
 
+export function canViewLearnerProfile(
+  permissions: readonly AppPermission[]
+): boolean {
+  return (
+    permissions.includes("learners:read") ||
+    permissions.includes("learners:profile")
+  );
+}
+
+export function canViewLearnerFinancials(
+  permissions: readonly AppPermission[]
+): boolean {
+  return (
+    permissions.includes("learners:read") ||
+    permissions.includes("learners:write") ||
+    permissions.includes("finance:read")
+  );
+}
+
 export function isStaffPathAllowed(
   role: AppRole,
   explicitPermissions: readonly string[] | null | undefined,
@@ -160,6 +188,15 @@ export function isStaffPathAllowed(
     return (
       hasPermission(role, explicitPermissions, "finance_ops:read") ||
       hasPermission(role, explicitPermissions, "finance_ops:write")
+    );
+  }
+  if (/^\/learners\/[^/]+\/report(?:\/|$)/.test(pathname)) {
+    return hasPermission(role, explicitPermissions, "learners:progress_report");
+  }
+  if (/^\/learners\/[^/]+(?:\/|$)/.test(pathname)) {
+    return (
+      hasPermission(role, explicitPermissions, "learners:read") ||
+      hasPermission(role, explicitPermissions, "learners:profile")
     );
   }
   const requiredPerm = getRequiredPermissionForStaffPath(pathname);

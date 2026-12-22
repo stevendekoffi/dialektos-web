@@ -68,6 +68,7 @@ function mapAttendanceRow(row: RawSessionRow): LiveSessionAttendance {
     id: row.id,
     sessionDate: row.session_date.slice(0, 10),
     cefrLevel: row.cefr_level as CefrLevel,
+    classId: row.class_id ?? null,
     classLabel: row.class_label ?? "",
     topic: row.topic ?? "",
     teacherId: row.teacher_id,
@@ -255,6 +256,7 @@ export function createSupabaseAttendanceRepository(
         .insert({
           session_date: input.sessionDate.slice(0, 10),
           cefr_level: input.cefrLevel,
+          class_id: input.classId || null,
           class_label: (input.classLabel ?? "").trim(),
           topic: (input.topic ?? "").trim(),
           teacher_id: input.teacherId || null,
@@ -318,6 +320,7 @@ export function createSupabaseAttendanceRepository(
         .update({
           session_date: input.sessionDate.slice(0, 10),
           cefr_level: input.cefrLevel,
+          class_id: input.classId || null,
           class_label: (input.classLabel ?? "").trim(),
           topic: (input.topic ?? "").trim(),
           teacher_id: input.teacherId || null,

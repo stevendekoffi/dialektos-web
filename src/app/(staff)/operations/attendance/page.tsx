@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { AttendanceWorkspace } from "@/components/operations/attendance-workspace";
 import { requirePermission } from "@/lib/auth/session";
-import { getAttendanceRepository, getOperationsRepository } from "@/lib/data";
+import {
+  getAttendanceRepository,
+  getClassRepository,
+  getOperationsRepository,
+} from "@/lib/data";
 import { parseAttendanceFilters } from "@/lib/validation/attendance";
 
 export const metadata: Metadata = {
@@ -20,11 +24,13 @@ export default async function OperationsAttendancePage({
   const filters = parseAttendanceFilters(resolvedParams);
   const attRepo = getAttendanceRepository(ctx.supabase);
   const opsRepo = getOperationsRepository(ctx.supabase);
+  const classRepo = getClassRepository(ctx.supabase);
 
-  const [result, periods, options] = await Promise.all([
+  const [result, periods, options, classes] = await Promise.all([
     attRepo.list(filters),
     attRepo.listAvailablePeriods(),
     opsRepo.listOptions(),
+    classRepo.list({ activeOnly: true }),
   ]);
 
   const canWrite = ctx.user.permissions.includes("operations:write");
@@ -36,6 +42,7 @@ export default async function OperationsAttendancePage({
       years={periods.years}
       months={periods.months}
       options={options}
+      classes={classes}
       canWrite={canWrite}
     />
   );

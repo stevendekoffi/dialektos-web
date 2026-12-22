@@ -314,6 +314,18 @@ export function createSupabaseLearnerRepository(
         throw new Error(error?.message || "Failed to enroll learner.");
       }
 
+      if (input.classId) {
+        const { error: classErr } = await supabase
+          .from("learners")
+          .update({ class_id: input.classId })
+          .eq("id", learnerId);
+        if (classErr) {
+          throw new Error(
+            `Learner created but failed to assign class: ${classErr.message}`
+          );
+        }
+      }
+
       return getOverviewById(learnerId);
     },
 
@@ -354,6 +366,18 @@ export function createSupabaseLearnerRepository(
           throw new Error("A learner with this email address already exists.");
         }
         throw new Error(error.message);
+      }
+
+      if (input.classId !== undefined) {
+        const { error: classErr } = await supabase
+          .from("learners")
+          .update({ class_id: input.classId || null })
+          .eq("id", id);
+        if (classErr) {
+          throw new Error(
+            `Failed to update learner class: ${classErr.message}`
+          );
+        }
       }
 
       return getOverviewById(id);

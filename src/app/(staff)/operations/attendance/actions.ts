@@ -38,6 +38,10 @@ export async function createAttendanceAction(
 
   try {
     const ctx = await requireStaffAction(STAFF_ROLES, "operations:write");
+    if (parsed.data.classId) {
+      const classIdErr = assertValidRecordId(parsed.data.classId, "Class");
+      if (classIdErr) return { ok: false, error: classIdErr };
+    }
     const repo = getAttendanceRepository(ctx.supabase);
     const created = await repo.create(parsed.data);
     revalidateAttendanceRoutes(parsed.data.entries.map((e) => e.learnerId));
@@ -68,6 +72,10 @@ export async function updateAttendanceAction(
 
   try {
     const ctx = await requireStaffAction(STAFF_ROLES, "operations:write");
+    if (parsed.data.classId) {
+      const classIdErr = assertValidRecordId(parsed.data.classId, "Class");
+      if (classIdErr) return { ok: false, error: classIdErr };
+    }
     const repo = getAttendanceRepository(ctx.supabase);
     const existing = await repo.get(id);
     const updated = await repo.update(id, parsed.data);

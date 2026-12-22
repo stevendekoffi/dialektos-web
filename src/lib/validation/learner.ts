@@ -49,6 +49,7 @@ export const learnerFormSchema = z.object({
   }),
   companyName: z.string().trim().max(120).optional().default(""),
   teacherId: z.string().optional().nullable(),
+  classId: z.string().trim().optional().nullable(),
   renewalDate: z
     .string()
     .regex(isoDateRegex, "Renewal date must use YYYY-MM-DD format."),

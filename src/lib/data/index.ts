@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { createMockAttendanceRepository } from "@/lib/data/mock/attendance-repository";
+import { createMockCheckinRepository } from "@/lib/data/mock/checkin-repository";
+import { createMockClassRepository } from "@/lib/data/mock/class-repository";
 import {
   createMockFinanceRepository,
   type FinanceRepository,
@@ -10,6 +12,8 @@ import { createMockLearnerRepository } from "@/lib/data/mock/learner-repository"
 import { createMockOperationsRepository } from "@/lib/data/mock/operations-repository";
 import { createMockTeacherRepository } from "@/lib/data/mock/teacher-repository";
 import { createSupabaseAttendanceRepository } from "@/lib/data/supabase/attendance-repository";
+import { createSupabaseCheckinRepository } from "@/lib/data/supabase/checkin-repository";
+import { createSupabaseClassRepository } from "@/lib/data/supabase/class-repository";
 import { createSupabaseFinanceOperationsRepository } from "@/lib/data/supabase/finance-operations-repository";
 import { createSupabaseFinanceRepository } from "@/lib/data/supabase/finance-repository";
 import { createSupabaseLearnerRepository } from "@/lib/data/supabase/learner-repository";
@@ -17,6 +21,8 @@ import { createSupabaseOperationsRepository } from "@/lib/data/supabase/operatio
 import { createSupabaseTeacherRepository } from "@/lib/data/supabase/teacher-repository";
 import type {
   AttendanceRepository,
+  CheckinRepository,
+  ClassRepository,
   FinanceOperationsRepository,
   LearnerRepository,
   OperationsRepository,
@@ -82,4 +88,22 @@ export function getAttendanceRepository(
     return createSupabaseAttendanceRepository(client);
   }
   return createMockAttendanceRepository();
+}
+
+export function getClassRepository(
+  client?: SupabaseClient<Database>
+): ClassRepository {
+  if (shouldUseSupabase(client) && client) {
+    return createSupabaseClassRepository(client);
+  }
+  return createMockClassRepository();
+}
+
+export function getCheckinRepository(
+  client?: SupabaseClient<Database>
+): CheckinRepository {
+  if (shouldUseSupabase(client) && client) {
+    return createSupabaseCheckinRepository(client);
+  }
+  return createMockCheckinRepository();
 }

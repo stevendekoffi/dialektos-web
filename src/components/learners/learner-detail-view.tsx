@@ -11,7 +11,9 @@ import {
   Calendar,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   GraduationCap,
+  Layers,
   Mail,
   MoreHorizontal,
   PauseCircle,
@@ -48,7 +50,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { LearnerDetail, Plan, Teacher } from "@/lib/data/types";
+import type {
+  LearnerDetail,
+  Plan,
+  SchoolClass,
+  Teacher,
+} from "@/lib/data/types";
 import { buildLevelProgression } from "@/lib/domain/cefr";
 import { formatPhoneNumber } from "@/lib/domain/phone-codes";
 import {
@@ -67,6 +74,11 @@ export interface LearnerDetailViewProps {
   learner: LearnerDetail;
   plans: Plan[];
   teachers: Teacher[];
+  classes?: SchoolClass[];
+  canBrowseDirectory?: boolean;
+  canBrowseOperations?: boolean;
+  canWriteLearner?: boolean;
+  canViewFinancials?: boolean;
   canViewProgressReport?: boolean;
 }
 
@@ -78,10 +90,75 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   note: "Operations note",
 };
 
+function CollapsibleProfileSection({
+  title,
+  icon,
+  summary,
+  headerAction,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  icon?: React.ReactNode;
+  summary?: string;
+  headerAction?: React.ReactNode;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [isOpen, setIsOpen] = React.useState(defaultOpen);
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((prev) => !prev)}
+          className="group flex min-w-0 items-center gap-2 text-left"
+        >
+          {icon}
+          <h2 className="text-sm font-semibold text-slate-900 group-hover:text-brand">
+            {title}
+          </h2>
+          {summary ? (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+              {summary}
+            </span>
+          ) : null}
+        </button>
+
+        <div className="flex items-center gap-2">
+          {headerAction}
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-label={isOpen ? `Collapse ${title}` : `Expand ${title}`}
+            onClick={() => setIsOpen((prev) => !prev)}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-900"
+          >
+            {isOpen ? (
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {isOpen ? children : null}
+    </section>
+  );
+}
+
 export function LearnerDetailView({
   learner,
   plans,
   teachers,
+  classes = [],
+  canBrowseDirectory = true,
+  canBrowseOperations = true,
+  canWriteLearner = true,
+  canViewFinancials = true,
   canViewProgressReport = false,
 }: LearnerDetailViewProps) {
   const [editOpen, setEditOpen] = React.useState(false);
@@ -94,6 +171,8 @@ export function LearnerDetailView({
   const [editingTx, setEditingTx] = React.useState<EditableTransaction | null>(
     null
   );
+
+  const hasMoreMenuItems = canViewProgressReport || canWriteLearner;
 
   const formattedPhone = formatPhoneNumber(
     learner.phoneCountryCode,
@@ -149,15 +228,27 @@ export function LearnerDetailView({
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link
-          href="/learners"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to learners
-        </Link>
-      </div>
+      {canBrowseDirectory ? (
+        <div>
+          <Link
+            href="/learners"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to learners
+          </Link>
+        </div>
+      ) : canBrowseOperations ? (
+        <div>
+          <Link
+            href="/operations"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to Operations
+          </Link>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-card lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-3.5">
@@ -211,7 +302,7 @@ export function LearnerDetailView({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {learner.status === "paused" ? (
+              {canWriteLearner && learner.status === "paused" ? (
                 <DropdownMenuItem onSelect={handleSendPauseReturnReminder}>
                   <BellRing
                     className="h-4 w-4 text-amber-500"
@@ -220,13 +311,15 @@ export function LearnerDetailView({
                   Send pause return reminder
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem onSelect={handleSendPaymentReminder}>
-                <BellRing
-                  className="h-4 w-4 text-rose-500"
-                  aria-hidden="true"
-                />
-                Send payment reminder
-              </DropdownMenuItem>
+              {canViewFinancials ? (
+                <DropdownMenuItem onSelect={handleSendPaymentReminder}>
+                  <BellRing
+                    className="h-4 w-4 text-rose-500"
+                    aria-hidden="true"
+                  />
+                  Send payment reminder
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem onSelect={() => setEmailOpen(true)}>
                 <Send className="h-4 w-4 text-slate-400" aria-hidden="true" />
                 Send custom email
@@ -234,86 +327,98 @@ export function LearnerDetailView({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <Button variant="secondary" onClick={() => setRenewOpen(true)}>
-            <RefreshCw className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            Renew subscription
-          </Button>
-          <Button variant="primary" onClick={() => setEditOpen(true)}>
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-            Edit learner
-          </Button>
+          {canWriteLearner && canViewFinancials ? (
+            <Button variant="secondary" onClick={() => setRenewOpen(true)}>
+              <RefreshCw className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              Renew subscription
+            </Button>
+          ) : null}
+          {canWriteLearner ? (
+            <Button variant="primary" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              Edit learner
+            </Button>
+          ) : null}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="secondary"
-                aria-label="More learner lifecycle actions"
-                className="px-2.5"
-              >
-                <MoreHorizontal
-                  className="h-4 w-4 text-slate-600"
-                  aria-hidden="true"
-                />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              {canViewProgressReport ? (
-                <DropdownMenuItem asChild>
-                  <Link href={`/learners/${learner.id}/report`}>
-                    <BarChart3
-                      className="h-4 w-4 text-brand"
+          {hasMoreMenuItems ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="secondary"
+                  aria-label="More learner lifecycle actions"
+                  className="px-2.5"
+                >
+                  <MoreHorizontal
+                    className="h-4 w-4 text-slate-600"
+                    aria-hidden="true"
+                  />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {canViewProgressReport ? (
+                  <DropdownMenuItem asChild>
+                    <Link href={`/learners/${learner.id}/report`}>
+                      <BarChart3
+                        className="h-4 w-4 text-brand"
+                        aria-hidden="true"
+                      />
+                      View progress report
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
+                {canWriteLearner && learner.status !== "active" ? (
+                  <DropdownMenuItem onSelect={() => setResumeOpen(true)}>
+                    <PlayCircle
+                      className="h-4 w-4 text-emerald-600"
                       aria-hidden="true"
                     />
-                    View progress report
-                  </Link>
-                </DropdownMenuItem>
-              ) : null}
-              {learner.status !== "active" ? (
-                <DropdownMenuItem onSelect={() => setResumeOpen(true)}>
-                  <PlayCircle
-                    className="h-4 w-4 text-emerald-600"
-                    aria-hidden="true"
-                  />
-                  {learner.status === "paused"
-                    ? "Resume from pause"
-                    : "Reactivate (return from churn)"}
-                </DropdownMenuItem>
-              ) : null}
-              {learner.status !== "paused" ? (
-                <DropdownMenuItem onSelect={() => setPauseOpen(true)}>
-                  <PauseCircle
-                    className="h-4 w-4 text-amber-600"
-                    aria-hidden="true"
-                  />
-                  Pause learner
-                </DropdownMenuItem>
-              ) : null}
-              {learner.status !== "churn" ? (
-                <DropdownMenuItem onSelect={() => setChurnOpen(true)}>
-                  <UserX className="h-4 w-4 text-rose-500" aria-hidden="true" />
-                  Mark as churn
-                </DropdownMenuItem>
-              ) : null}
-              {learner.pendingCompletionFcfa > 0 ? (
-                <DropdownMenuItem onSelect={() => setCompletionOpen(true)}>
-                  <CheckCircle2
-                    className="h-4 w-4 text-amber-500"
-                    aria-hidden="true"
-                  />
-                  Record completion
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                    {learner.status === "paused"
+                      ? "Resume from pause"
+                      : "Reactivate (return from churn)"}
+                  </DropdownMenuItem>
+                ) : null}
+                {canWriteLearner && learner.status !== "paused" ? (
+                  <DropdownMenuItem onSelect={() => setPauseOpen(true)}>
+                    <PauseCircle
+                      className="h-4 w-4 text-amber-600"
+                      aria-hidden="true"
+                    />
+                    Pause learner
+                  </DropdownMenuItem>
+                ) : null}
+                {canWriteLearner && learner.status !== "churn" ? (
+                  <DropdownMenuItem onSelect={() => setChurnOpen(true)}>
+                    <UserX
+                      className="h-4 w-4 text-rose-500"
+                      aria-hidden="true"
+                    />
+                    Mark as churn
+                  </DropdownMenuItem>
+                ) : null}
+                {canWriteLearner &&
+                canViewFinancials &&
+                learner.pendingCompletionFcfa > 0 ? (
+                  <DropdownMenuItem onSelect={() => setCompletionOpen(true)}>
+                    <CheckCircle2
+                      className="h-4 w-4 text-amber-500"
+                      aria-hidden="true"
+                    />
+                    Record completion
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Current Subscription &amp; History
-            </h2>
+          {canViewFinancials ? (
+            <CollapsibleProfileSection
+              title="Current Subscription & History"
+              summary={`${learner.subscriptions.length} ${learner.subscriptions.length === 1 ? "record" : "records"}`}
+            >
 
             {learner.status === "paused" ? (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs">
@@ -521,9 +626,15 @@ export function LearnerDetailView({
               )}
             </div>
 
-            <div className="mt-5 overflow-x-auto">
+            <div
+              className={
+                learner.subscriptions.length > 8
+                  ? "mt-5 max-h-[420px] overflow-x-auto overflow-y-auto pr-1"
+                  : "mt-5 overflow-x-auto"
+              }
+            >
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 text-slate-500">
+                <thead className="sticky top-0 border-b border-slate-200 bg-white text-slate-500">
                   <tr>
                     <th scope="col" className="pb-2 font-medium">
                       Plan
@@ -611,31 +722,35 @@ export function LearnerDetailView({
                           </Badge>
                         </td>
                         <td className="py-2.5 text-right">
-                          <button
-                            type="button"
-                            aria-label={`Edit ${kindLabel} transaction`}
-                            onClick={() =>
-                              setEditingTx({
-                                subscriptionId: sub.id,
-                                learnerId: learner.id,
-                                learnerName: learner.fullName,
-                                planId: sub.planId,
-                                cefrLevel: sub.cefrLevel ?? null,
-                                kind: sub.kind,
-                                startDate: sub.startDate,
-                                renewalDate: sub.renewalDate,
-                                paidAmountFcfa: sub.paidAmountFcfa,
-                                remainingAmountFcfa: sub.remainingAmountFcfa,
-                                secondPaymentDueDate: sub.secondPaymentDueDate,
-                                discountType: sub.discountType,
-                                discountValue: sub.discountValue,
-                                note: sub.note,
-                              })
-                            }
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
-                          >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
+                          {canWriteLearner ? (
+                            <button
+                              type="button"
+                              aria-label={`Edit ${kindLabel} transaction`}
+                              onClick={() =>
+                                setEditingTx({
+                                  subscriptionId: sub.id,
+                                  learnerId: learner.id,
+                                  learnerName: learner.fullName,
+                                  planId: sub.planId,
+                                  cefrLevel: sub.cefrLevel ?? null,
+                                  kind: sub.kind,
+                                  startDate: sub.startDate,
+                                  renewalDate: sub.renewalDate,
+                                  paidAmountFcfa: sub.paidAmountFcfa,
+                                  remainingAmountFcfa: sub.remainingAmountFcfa,
+                                  secondPaymentDueDate: sub.secondPaymentDueDate,
+                                  discountType: sub.discountType,
+                                  discountValue: sub.discountValue,
+                                  note: sub.note,
+                                })
+                              }
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -643,18 +758,25 @@ export function LearnerDetailView({
                 </tbody>
               </table>
             </div>
-          </section>
+            </CollapsibleProfileSection>
+          ) : null}
 
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Activity Timeline
-            </h2>
+          <CollapsibleProfileSection
+            title="Activity Timeline"
+            summary={`${learner.events.length} ${learner.events.length === 1 ? "event" : "events"}`}
+          >
             {learner.events.length === 0 ? (
               <p className="mt-3 text-sm text-slate-500">
                 No activity events recorded yet.
               </p>
             ) : (
-              <ol className="mt-4 space-y-4">
+              <ol
+                className={
+                  learner.events.length > 8
+                    ? "mt-4 max-h-[420px] space-y-4 overflow-y-auto pr-2"
+                    : "mt-4 space-y-4"
+                }
+              >
                 {learner.events.map((event) => (
                   <li
                     key={event.id}
@@ -683,16 +805,14 @@ export function LearnerDetailView({
                 ))}
               </ol>
             )}
-          </section>
+          </CollapsibleProfileSection>
         </div>
 
         <aside className="space-y-6">
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">
-                Learning Details
-              </h2>
-              {canViewProgressReport ? (
+          <CollapsibleProfileSection
+            title="Learning Details"
+            headerAction={
+              canViewProgressReport ? (
                 <Link
                   href={`/learners/${learner.id}/report`}
                   className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
@@ -701,8 +821,9 @@ export function LearnerDetailView({
                   Progress Report
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
-              ) : null}
-            </div>
+              ) : null
+            }
+          >
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <dt className="inline-flex items-center gap-1.5 text-slate-500">
@@ -716,6 +837,20 @@ export function LearnerDetailView({
                   {learner.teacherName ?? "Unassigned"}
                 </dd>
               </div>
+              {learner.className ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="inline-flex items-center gap-1.5 text-slate-500">
+                    <Layers
+                      className="h-4 w-4 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    Class
+                  </dt>
+                  <dd className="font-medium text-slate-800">
+                    {learner.className}
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex items-center justify-between gap-2">
                 <dt className="inline-flex items-center gap-1.5 text-slate-500">
                   <Calendar
@@ -776,39 +911,52 @@ export function LearnerDetailView({
                 </dd>
               </div>
             </dl>
-          </section>
+          </CollapsibleProfileSection>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-card">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Operations Notes
-            </h2>
+          <CollapsibleProfileSection title="Operations Notes">
             <p className="mt-3 whitespace-pre-wrap text-sm text-slate-600">
               {learner.notes || "No notes added yet."}
             </p>
-          </section>
+          </CollapsibleProfileSection>
         </aside>
       </div>
 
-      <LearnerFormDrawer
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        learner={learner}
-        plans={plans}
-        teachers={teachers}
-      />
+      {canWriteLearner ? (
+        <LearnerFormDrawer
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          learner={learner}
+          plans={plans}
+          teachers={teachers}
+          classes={classes}
+        />
+      ) : null}
 
-      <RenewSubscriptionDialog
-        open={renewOpen}
-        onOpenChange={setRenewOpen}
-        learner={learner}
-        plans={plans}
-      />
+      {canWriteLearner && canViewFinancials ? (
+        <>
+          <RenewSubscriptionDialog
+            open={renewOpen}
+            onOpenChange={setRenewOpen}
+            learner={learner}
+            plans={plans}
+          />
 
-      <RecordCompletionDialog
-        open={completionOpen}
-        onOpenChange={setCompletionOpen}
-        learner={learner}
-      />
+          <RecordCompletionDialog
+            open={completionOpen}
+            onOpenChange={setCompletionOpen}
+            learner={learner}
+          />
+
+          <EditTransactionDialog
+            open={Boolean(editingTx)}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) setEditingTx(null);
+            }}
+            transaction={editingTx}
+            plans={plans}
+          />
+        </>
+      ) : null}
 
       <SendEmailDialog
         open={emailOpen}
@@ -816,32 +964,27 @@ export function LearnerDetailView({
         learner={learner}
       />
 
-      <EditTransactionDialog
-        open={Boolean(editingTx)}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setEditingTx(null);
-        }}
-        transaction={editingTx}
-        plans={plans}
-      />
+      {canWriteLearner ? (
+        <>
+          <PauseLearnerDialog
+            open={pauseOpen}
+            onOpenChange={setPauseOpen}
+            learner={learner}
+          />
 
-      <PauseLearnerDialog
-        open={pauseOpen}
-        onOpenChange={setPauseOpen}
-        learner={learner}
-      />
+          <ResumeLearnerDialog
+            open={resumeOpen}
+            onOpenChange={setResumeOpen}
+            learner={learner}
+          />
 
-      <ResumeLearnerDialog
-        open={resumeOpen}
-        onOpenChange={setResumeOpen}
-        learner={learner}
-      />
-
-      <ChurnLearnerDialog
-        open={churnOpen}
-        onOpenChange={setChurnOpen}
-        learner={learner}
-      />
+          <ChurnLearnerDialog
+            open={churnOpen}
+            onOpenChange={setChurnOpen}
+            learner={learner}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

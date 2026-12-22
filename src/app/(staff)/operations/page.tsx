@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { OperationsWorkspace } from "@/components/operations/operations-workspace";
 import { requirePermission } from "@/lib/auth/session";
-import { getOperationsRepository } from "@/lib/data";
+import {
+  getCheckinRepository,
+  getOperationsRepository,
+} from "@/lib/data";
 import { parseOperationFilters } from "@/lib/validation/operations";
 
 export const metadata: Metadata = {
@@ -19,11 +22,13 @@ export default async function OperationsPage({
   const resolvedParams = await searchParams;
   const filters = parseOperationFilters(resolvedParams);
   const repo = getOperationsRepository(ctx.supabase);
+  const checkinRepo = getCheckinRepository(ctx.supabase);
 
-  const [result, periods, options] = await Promise.all([
+  const [result, periods, options, checkinsBoard] = await Promise.all([
     repo.list(filters),
     repo.listAvailablePeriods(),
     repo.listOptions(),
+    checkinRepo.getBoardData(),
   ]);
 
   const canWrite = ctx.user.permissions.includes("operations:write");
@@ -38,6 +43,7 @@ export default async function OperationsPage({
       options={options}
       canWrite={canWrite}
       canExport={canExport}
+      dueCheckinsCount={checkinsBoard.counts.dueTotal}
     />
   );
 }

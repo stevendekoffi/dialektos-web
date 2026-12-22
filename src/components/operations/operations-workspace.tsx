@@ -2,7 +2,21 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CalendarCheck, Download, Plus } from "lucide-react";
+import {
+  CalendarCheck,
+  CalendarDays,
+  ClipboardCheck,
+  Download,
+  GraduationCap,
+  MoreHorizontal,
+  Plus,
+} from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/page-header";
@@ -29,6 +43,7 @@ export interface OperationsWorkspaceProps {
   options: OperationsOptions;
   canWrite: boolean;
   canExport?: boolean;
+  dueCheckinsCount?: number;
 }
 
 export function OperationsWorkspace({
@@ -39,6 +54,7 @@ export function OperationsWorkspace({
   options,
   canWrite,
   canExport = false,
+  dueCheckinsCount = 0,
 }: OperationsWorkspaceProps) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -126,16 +142,6 @@ export function OperationsWorkspace({
         description={`Track calls, live sessions, workouts, week-end activities, and unit tests (${periodLabel}).`}
         actions={
           <>
-            <Link
-              href="/operations/attendance"
-              className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-card transition-colors hover:bg-slate-50 hover:text-slate-900"
-            >
-              <CalendarCheck
-                className="h-4 w-4 text-slate-500"
-                aria-hidden="true"
-              />
-              Track Attendance
-            </Link>
             {canExport ? (
               <Button
                 variant="secondary"
@@ -152,6 +158,77 @@ export function OperationsWorkspace({
                 Add action
               </Button>
             ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="secondary"
+                  aria-label={
+                    dueCheckinsCount > 0
+                      ? `More operations sections (${dueCheckinsCount} check-ins pending)`
+                      : "More operations sections"
+                  }
+                  className="px-2.5"
+                >
+                  <MoreHorizontal
+                    className="h-4 w-4 text-slate-600"
+                    aria-hidden="true"
+                  />
+                  {dueCheckinsCount > 0 ? (
+                    <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 font-mono text-[11px] font-semibold text-amber-900">
+                      {dueCheckinsCount}
+                    </span>
+                  ) : null}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem asChild>
+                  <Link href="/operations/attendance">
+                    <CalendarCheck
+                      className="h-4 w-4 text-brand"
+                      aria-hidden="true"
+                    />
+                    Track Attendance
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href="/operations/check-ins"
+                    className="flex items-center justify-between"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <ClipboardCheck
+                        className="h-4 w-4 text-slate-500"
+                        aria-hidden="true"
+                      />
+                      Check-ins
+                    </span>
+                    {dueCheckinsCount > 0 ? (
+                      <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800">
+                        {dueCheckinsCount}
+                      </span>
+                    ) : null}
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/operations/classes">
+                    <GraduationCap
+                      className="h-4 w-4 text-slate-500"
+                      aria-hidden="true"
+                    />
+                    Classes
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/operations/schedule">
+                    <CalendarDays
+                      className="h-4 w-4 text-slate-500"
+                      aria-hidden="true"
+                    />
+                    Schedule
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
       />
