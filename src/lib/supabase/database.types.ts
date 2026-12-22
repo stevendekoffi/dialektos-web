@@ -391,6 +391,10 @@ export type Database = {
       }
       learner_schedules: {
         Row: {
+          cycle_billing_days: number
+          cycle_pause_days: number
+          cycle_start_date: string | null
+          cycle_subscription_id: string | null
           learner_id: string
           pending_completion_due_date: string | null
           pending_completion_fcfa: number
@@ -400,6 +404,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cycle_billing_days?: number
+          cycle_pause_days?: number
+          cycle_start_date?: string | null
+          cycle_subscription_id?: string | null
           learner_id: string
           pending_completion_due_date?: string | null
           pending_completion_fcfa?: number
@@ -408,6 +416,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cycle_billing_days?: number
+          cycle_pause_days?: number
+          cycle_start_date?: string | null
+          cycle_subscription_id?: string | null
           learner_id?: string
           pending_completion_due_date?: string | null
           pending_completion_fcfa?: number

@@ -3,7 +3,6 @@ import type { Database } from "@/lib/supabase/database.types";
 import type { CefrLevel } from "@/lib/domain/cefr";
 import { computeLearnerCheckinMilestones } from "@/lib/domain/checkins";
 import { addDaysToIso, getTodayIsoInParis } from "@/lib/domain/renewal";
-import { mapSubscriptionRow } from "@/lib/data/supabase/mappers";
 import type {
   BulkMarkCheckinsInput,
   CheckinBoardData,
@@ -38,20 +37,20 @@ export function createSupabaseCheckinRepository(
     async getBoardData(): Promise<CheckinBoardData> {
       const todayIso = getTodayIsoInParis();
 
-      const [learnersRes, subsRes, checkinsRes] = await Promise.all([
+      const [learnersRes, schedulesRes, checkinsRes] = await Promise.all([
         supabase
           .from("learners_overview")
           .select(
-            "id, full_name, email, english_level, status, plan_name, class_id, class_name, teacher_id, teacher_name"
+            "id, full_name, email, english_level, status, plan_name, class_id, class_name, teacher_id, teacher_name, enrolled_at"
           )
           .order("full_name", { ascending: true })
           .range(0, 5000),
         supabase
-          .from("subscriptions")
-          .select("*")
-          .order("start_date", { ascending: false })
-          .order("created_at", { ascending: false })
-          .range(0, 10000),
+          .from("learner_schedules")
+          .select(
+            "learner_id, plan_id, renewal_date, cycle_subscription_id, cycle_start_date, cycle_billing_days, cycle_pause_days, updated_at"
+          )
+          .range(0, 5000),
         supabase
           .from("learner_checkins")
           .select("*")
@@ -64,9 +63,9 @@ export function createSupabaseCheckinRepository(
           `Failed to load learners for check-ins: ${learnersRes.error.message}`
         );
       }
-      if (subsRes.error) {
+      if (schedulesRes.error) {
         throw new Error(
-          `Failed to load subscriptions for check-ins: ${subsRes.error.message}`
+          `Failed to load schedule cycles for check-ins: ${schedulesRes.error.message}`
         );
       }
       if (checkinsRes.error) {
@@ -78,11 +77,32 @@ export function createSupabaseCheckinRepository(
       const learners = learnersRes.data ?? [];
       const learnerMap = new Map(learners.map((l) => [l.id, l]));
 
-      const subsByLearner = new Map<string, Subscription[]>();
-      for (const sRow of subsRes.data ?? []) {
-        const list = subsByLearner.get(sRow.learner_id) ?? [];
-        list.push(mapSubscriptionRow(sRow, null));
-        subsByLearner.set(sRow.learner_id, list);
+      const cycleByLearner = new Map<string, Subscription>();
+      for (const sRow of schedulesRes.data ?? []) {
+        const subId = sRow.cycle_subscription_id;
+        const startDate = sRow.cycle_start_date;
+        if (!subId || !startDate) continue;
+        cycleByLearner.set(sRow.learner_id, {
+          id: subId,
+          learnerId: sRow.learner_id,
+          planId: sRow.plan_id,
+          planName: "",
+          planSlug: "",
+          amountFcfa: 0,
+          paymentMode: "full",
+          paidAmountFcfa: 0,
+          remainingAmountFcfa: 0,
+          secondPaymentDueDate: null,
+          isSettled: true,
+          kind: "enrollment",
+          billingDays: Number(sRow.cycle_billing_days ?? 90),
+          cyclePauseDays: Number(sRow.cycle_pause_days ?? 0),
+          startDate: startDate.slice(0, 10),
+          renewalDate: sRow.renewal_date.slice(0, 10),
+          status: "active",
+          isCurrent: true,
+          createdAt: sRow.updated_at,
+        });
       }
 
       const checkins = (checkinsRes.data ?? []).map(mapCheckinRow);
@@ -97,7 +117,8 @@ export function createSupabaseCheckinRepository(
 
       for (const learner of learners) {
         if (!learner.id || learner.status !== "active") continue;
-        const learnerSubs = subsByLearner.get(learner.id) ?? [];
+        const cycleSub = cycleByLearner.get(learner.id);
+        const learnerSubs = cycleSub ? [cycleSub] : [];
         const learnerCheckins = checkinsByLearner.get(learner.id) ?? [];
 
         const { cycleSubscription, nextDueMilestone } =
