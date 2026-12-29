@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowUp,
   ArrowUpRight,
+  Calculator,
   ChevronsUpDown,
   Download,
   Minus,
@@ -297,6 +298,16 @@ export function FinanceOperationsWorkspace({
         description={`Record non-subscription income and track operational expenses (${periodLabel}).`}
         actions={
           <>
+            <Link
+              href="/finance/operations/payroll"
+              className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-card transition-colors hover:bg-slate-50 hover:text-slate-900"
+            >
+              <Calculator
+                className="h-4 w-4 text-brand"
+                aria-hidden="true"
+              />
+              Teacher Payroll
+            </Link>
             {canExport ? (
               <Button
                 variant="secondary"
@@ -695,8 +706,17 @@ export function FinanceOperationsWorkspace({
                             isIncome ? "text-emerald-700" : "text-rose-700"
                           )}
                         >
-                          {isIncome ? "+" : "-"}
-                          {formatFcfa(entry.amountFcfa)}
+                          <div>
+                            {isIncome ? "+" : "-"}
+                            {formatFcfa(entry.amountFcfa)}
+                          </div>
+                          {entry.basePayoutFcfa != null &&
+                          (entry.transactionFeesFcfa ?? 0) > 0 ? (
+                            <div className="text-[10px] font-normal text-amber-700">
+                              incl. {formatFcfa(entry.transactionFeesFcfa ?? 0)}{" "}
+                              fees
+                            </div>
+                          ) : null}
                         </TableCell>
                         <TableCell className="text-xs text-slate-500">
                           {entry.paymentMethod || "—"}

@@ -338,10 +338,17 @@ export interface FinanceOperationEntry {
   counterparty: string;
   paymentMethod: string;
   note: string;
+  teacherId?: string | null;
+  payoutPeriod?: string;
+  basePayoutFcfa?: number | null;
+  transactionFeesFcfa?: number;
+  payoutStatus?: PayoutStatus;
   createdByName: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export type PayoutStatus = "pending" | "paid";
 
 export interface CreateFinanceOperationInput {
   flow: FinanceOperationFlow;
@@ -351,6 +358,11 @@ export interface CreateFinanceOperationInput {
   counterparty?: string;
   paymentMethod?: string;
   note?: string;
+  teacherId?: string | null;
+  payoutPeriod?: string;
+  basePayoutFcfa?: number | null;
+  transactionFeesFcfa?: number;
+  payoutStatus?: PayoutStatus;
 }
 
 export type UpdateFinanceOperationInput = Partial<CreateFinanceOperationInput>;
@@ -364,6 +376,94 @@ export interface FinanceOperationsListResult {
   incomeTotalFcfa: number;
   expenseTotalFcfa: number;
   categories: string[];
+}
+
+export interface TeacherActionRate {
+  teacherId: string;
+  taskType: ActionTaskType;
+  rateFcfa: number;
+  updatedAt: string;
+}
+
+export interface PayrollTeacherSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  status: TeacherStatus;
+  paymentMethods: TeacherPaymentMethod[];
+}
+
+export interface PayrollActionItem {
+  id: string;
+  actionDate: string;
+  taskType: ActionTaskType;
+  callSubtype: CallSubtype | null;
+  participantLabel: string;
+  cefrLevel: CefrLevel | null;
+  topicComment: string;
+  totalScore: number | null;
+  maxScore: number | null;
+}
+
+export interface TeacherPayrollData {
+  teachers: PayrollTeacherSummary[];
+  selectedTeacher: PayrollTeacherSummary | null;
+  rates: Record<ActionTaskType, number>;
+  actionCounts: Record<ActionTaskType, number>;
+  actions: PayrollActionItem[];
+  teacherPayouts: FinanceOperationEntry[];
+  pendingPayouts: FinanceOperationEntry[];
+}
+
+export interface SaveTeacherRatesInput {
+  teacherId: string;
+  rates: Array<{
+    taskType: ActionTaskType;
+    rateFcfa: number;
+  }>;
+}
+
+export interface RecordTeacherPayoutInput {
+  teacherId: string;
+  teacherName: string;
+  payoutPeriod: string;
+  entryDate: string;
+  basePayoutFcfa: number;
+  totalPaidOutFcfa: number;
+  payoutStatus?: PayoutStatus;
+  paymentMethod?: string;
+  note?: string;
+  rates?: Array<{
+    taskType: ActionTaskType;
+    rateFcfa: number;
+  }>;
+}
+
+export interface MarkTeacherPayoutPaidInput {
+  id: string;
+  basePayoutFcfa: number;
+  totalPaidOutFcfa: number;
+  entryDate: string;
+  paymentMethod?: string;
+  note?: string;
+}
+
+export interface TeacherPayrollRepository {
+  getTeacherPayrollData(params: {
+    teacherId?: string;
+    from: string;
+    to: string;
+  }): Promise<TeacherPayrollData>;
+  saveTeacherRates(
+    input: SaveTeacherRatesInput
+  ): Promise<Record<ActionTaskType, number>>;
+  recordTeacherPayout(
+    input: RecordTeacherPayoutInput,
+    actorName?: string
+  ): Promise<FinanceOperationEntry>;
+  markTeacherPayoutPaid(
+    input: MarkTeacherPayoutPaidInput
+  ): Promise<FinanceOperationEntry>;
 }
 
 export interface FinanceOperationsRepository {

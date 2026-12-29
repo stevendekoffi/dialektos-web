@@ -14,6 +14,7 @@ import type {
   SchoolClass,
   Subscription,
   Teacher,
+  TeacherActionRate,
 } from "@/lib/data/types";
 
 export const SEED_PLANS: Plan[] = [
@@ -771,6 +772,7 @@ export interface MockStore {
   teachers: Teacher[];
   actionReports: ActionReport[];
   financeOperations: FinanceOperationEntry[];
+  teacherActionRates: TeacherActionRate[];
   attendanceSessions: LiveSessionAttendance[];
   classes: SchoolClass[];
   checkins: LearnerCheckin[];
@@ -946,6 +948,7 @@ export function createSeedStore(referenceDate: Date = new Date()): MockStore {
     teachers: [...SEED_TEACHERS],
     actionReports: [],
     financeOperations: [],
+    teacherActionRates: [],
     attendanceSessions: [],
     classes: [],
     checkins: [],

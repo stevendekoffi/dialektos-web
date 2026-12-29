@@ -2,14 +2,19 @@
 
 import * as React from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
-import type { OperationTeacherOption } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
+
+export interface TeacherSearchOption {
+  id: string;
+  fullName: string;
+  status?: string;
+}
 
 export interface TeacherSearchSelectProps {
   id?: string;
   value: string | null;
   onValueChange: (teacherId: string | null) => void;
-  teachers: OperationTeacherOption[];
+  teachers: TeacherSearchOption[];
   placeholder?: string;
   emptyOptionLabel?: string;
   className?: string;

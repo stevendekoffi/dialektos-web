@@ -8,7 +8,10 @@ import {
 } from "@/lib/auth/permissions";
 import { requireRole } from "@/lib/auth/session";
 import { getFinanceOperationsRepository } from "@/lib/data";
-import { parseFinanceOperationsFilters } from "@/lib/validation/finance";
+import {
+  parseFinanceOperationsFilters,
+  parseFinanceOperationsTab,
+} from "@/lib/validation/finance";
 
 export const metadata: Metadata = {
   title: "Finance Operations",
@@ -31,6 +34,10 @@ export default async function FinanceOperationsPage({
   }
 
   const resolvedParams = await searchParams;
+  if (parseFinanceOperationsTab(resolvedParams) === "payroll") {
+    redirect("/finance/operations/payroll");
+  }
+
   const filters = parseFinanceOperationsFilters(resolvedParams);
   const repo = getFinanceOperationsRepository(ctx.supabase);
 

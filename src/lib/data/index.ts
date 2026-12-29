@@ -8,6 +8,7 @@ import {
   type FinanceRepository,
 } from "@/lib/data/mock/finance-repository";
 import { createMockFinanceOperationsRepository } from "@/lib/data/mock/finance-operations-repository";
+import { createMockTeacherPayrollRepository } from "@/lib/data/mock/teacher-payroll-repository";
 import { createMockLearnerRepository } from "@/lib/data/mock/learner-repository";
 import { createMockOperationsRepository } from "@/lib/data/mock/operations-repository";
 import { createMockTeacherRepository } from "@/lib/data/mock/teacher-repository";
@@ -15,6 +16,7 @@ import { createSupabaseAttendanceRepository } from "@/lib/data/supabase/attendan
 import { createSupabaseCheckinRepository } from "@/lib/data/supabase/checkin-repository";
 import { createSupabaseClassRepository } from "@/lib/data/supabase/class-repository";
 import { createSupabaseFinanceOperationsRepository } from "@/lib/data/supabase/finance-operations-repository";
+import { createSupabaseTeacherPayrollRepository } from "@/lib/data/supabase/teacher-payroll-repository";
 import { createSupabaseFinanceRepository } from "@/lib/data/supabase/finance-repository";
 import { createSupabaseLearnerRepository } from "@/lib/data/supabase/learner-repository";
 import { createSupabaseOperationsRepository } from "@/lib/data/supabase/operations-repository";
@@ -26,6 +28,7 @@ import type {
   FinanceOperationsRepository,
   LearnerRepository,
   OperationsRepository,
+  TeacherPayrollRepository,
   TeacherRepository,
 } from "@/lib/data/types";
 
@@ -79,6 +82,15 @@ export function getFinanceOperationsRepository(
     return createSupabaseFinanceOperationsRepository(client);
   }
   return createMockFinanceOperationsRepository();
+}
+
+export function getTeacherPayrollRepository(
+  client?: SupabaseClient<Database>
+): TeacherPayrollRepository {
+  if (shouldUseSupabase(client) && client) {
+    return createSupabaseTeacherPayrollRepository(client);
+  }
+  return createMockTeacherPayrollRepository();
 }
 
 export function getAttendanceRepository(

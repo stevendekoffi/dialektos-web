@@ -6,12 +6,13 @@ import { format, parseISO } from "date-fns";
 import {
   AlertCircle,
   ArrowDownRight,
-  ArrowRight,
   ArrowUpRight,
   BellRing,
   Calendar,
   CalendarClock,
+  Calculator,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Minus,
   Pencil,
@@ -31,6 +32,12 @@ import { RenewalBadge } from "@/components/learners/renewal-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppDateInput } from "@/components/ui/date-input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { formatAppDate } from "@/lib/domain/renewal";
 import {
   Select,
@@ -150,17 +157,47 @@ export function FinanceWorkspace({
         description={`Revenue tracking (${formatAppDate(filters.from)} to ${formatAppDate(filters.to)}) across enrollments, renewals, installment completions, and overdue unpaid accounts in FCFA.`}
         actions={
           canAccessFinOps ? (
-            <Link
-              href="/finance/operations"
-              className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-card transition-colors hover:bg-slate-50 hover:text-slate-900"
-            >
-              <ReceiptText
-                className="h-4 w-4 text-slate-500"
-                aria-hidden="true"
-              />
-              Finance Operations
-              <ArrowRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            </Link>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-card transition-colors hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <ReceiptText
+                    className="h-4 w-4 text-slate-500"
+                    aria-hidden="true"
+                  />
+                  Finance Operations
+                  <ChevronDown
+                    className="h-4 w-4 text-slate-400"
+                    aria-hidden="true"
+                  />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem asChild>
+                  <Link href="/finance/operations" className="flex items-center gap-2">
+                    <ReceiptText
+                      className="h-4 w-4 text-slate-500"
+                      aria-hidden="true"
+                    />
+                    <span>Income &amp; Expenses</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link
+                    href="/finance/operations/payroll"
+                    className="flex items-center gap-2"
+                  >
+                    <Calculator
+                      className="h-4 w-4 text-brand"
+                      aria-hidden="true"
+                    />
+                    <span>Teacher Payroll</span>
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : undefined
         }
       />

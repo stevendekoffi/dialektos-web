@@ -7,6 +7,7 @@ import type {
 } from "@/lib/data/types";
 import { createSeedStore, type MockStore } from "@/lib/data/mock/seed";
 import { getTodayIsoInParis } from "@/lib/domain/renewal";
+import { computePayoutTransactionFees } from "@/lib/domain/finance-ops";
 import type { FinanceOperationFilters } from "@/lib/validation/finance";
 
 declare global {
@@ -26,6 +27,9 @@ function applyFilters(
 ): FinanceOperationEntry[] {
   const q = filters.q.toLowerCase();
   return rows.filter((entry) => {
+    if (entry.payoutStatus === "pending") {
+      return false;
+    }
     if (entry.entryDate < filters.from || entry.entryDate > filters.to) {
       return false;
     }
@@ -136,6 +140,7 @@ export function createMockFinanceOperationsRepository(
       const months = new Set<string>([todayIso.slice(0, 7)]);
 
       for (const row of store.financeOperations) {
+        if (row.payoutStatus === "pending") continue;
         if (row.entryDate.length >= 7) {
           years.add(row.entryDate.slice(0, 4));
           months.add(row.entryDate.slice(0, 7));
@@ -160,15 +165,28 @@ export function createMockFinanceOperationsRepository(
       actorName = "Dialektos Staff"
     ): Promise<FinanceOperationEntry> {
       const nowIso = new Date().toISOString();
+      const amountFcfa = Math.round(input.amountFcfa);
+      const basePayoutFcfa =
+        input.basePayoutFcfa != null ? Math.round(input.basePayoutFcfa) : null;
+      const transactionFeesFcfa =
+        basePayoutFcfa != null
+          ? computePayoutTransactionFees(basePayoutFcfa, amountFcfa)
+          : Math.max(0, Math.round(input.transactionFeesFcfa ?? 0));
+
       const created: FinanceOperationEntry = {
         id: `finop-${crypto.randomUUID().slice(0, 8)}`,
         flow: input.flow,
         category: input.category.trim(),
-        amountFcfa: Math.round(input.amountFcfa),
+        amountFcfa,
         entryDate: input.entryDate.slice(0, 10),
         counterparty: (input.counterparty ?? "").trim(),
         paymentMethod: (input.paymentMethod ?? "").trim(),
         note: (input.note ?? "").trim(),
+        teacherId: input.teacherId ?? null,
+        payoutPeriod: (input.payoutPeriod ?? "").trim(),
+        basePayoutFcfa,
+        transactionFeesFcfa,
+        payoutStatus: input.payoutStatus ?? "paid",
         createdByName: actorName,
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -184,14 +202,28 @@ export function createMockFinanceOperationsRepository(
       const idx = store.financeOperations.findIndex((e) => e.id === id);
       if (idx === -1) throw new Error("Finance operation entry not found.");
       const existing = store.financeOperations[idx];
+      const nextAmount =
+        input.amountFcfa !== undefined
+          ? Math.round(input.amountFcfa)
+          : existing.amountFcfa;
+      const nextBase =
+        input.basePayoutFcfa !== undefined
+          ? input.basePayoutFcfa != null
+            ? Math.round(input.basePayoutFcfa)
+            : null
+          : (existing.basePayoutFcfa ?? null);
+      const nextFees =
+        nextBase != null
+          ? computePayoutTransactionFees(nextBase, nextAmount)
+          : input.transactionFeesFcfa !== undefined
+            ? Math.max(0, Math.round(input.transactionFeesFcfa))
+            : (existing.transactionFeesFcfa ?? 0);
+
       const updated: FinanceOperationEntry = {
         ...existing,
         flow: input.flow ?? existing.flow,
         category: input.category !== undefined ? input.category.trim() : existing.category,
-        amountFcfa:
-          input.amountFcfa !== undefined
-            ? Math.round(input.amountFcfa)
-            : existing.amountFcfa,
+        amountFcfa: nextAmount,
         entryDate:
           input.entryDate !== undefined
             ? input.entryDate.slice(0, 10)
@@ -205,6 +237,20 @@ export function createMockFinanceOperationsRepository(
             ? input.paymentMethod.trim()
             : existing.paymentMethod,
         note: input.note !== undefined ? input.note.trim() : existing.note,
+        teacherId:
+          input.teacherId !== undefined
+            ? input.teacherId
+            : (existing.teacherId ?? null),
+        payoutPeriod:
+          input.payoutPeriod !== undefined
+            ? input.payoutPeriod.trim()
+            : (existing.payoutPeriod ?? ""),
+        basePayoutFcfa: nextBase,
+        transactionFeesFcfa: nextFees,
+        payoutStatus:
+          input.payoutStatus !== undefined
+            ? input.payoutStatus
+            : (existing.payoutStatus ?? "paid"),
         updatedAt: new Date().toISOString(),
       };
       store.financeOperations[idx] = updated;

@@ -40,7 +40,10 @@ export function createSupabaseFinanceRepository(
         supabase
           .from("subscriptions")
           .select("start_date, renewal_date, second_payment_due_date"),
-        supabase.from("finance_operations_entries").select("entry_date"),
+        supabase
+          .from("finance_operations_entries")
+          .select("entry_date")
+          .eq("payout_status", "paid"),
       ]);
 
       if (subsRes.error) {
@@ -97,7 +100,10 @@ export function createSupabaseFinanceRepository(
           `
           ),
         supabase.from("learners_overview").select("*"),
-        supabase.from("finance_operations_entries").select("*"),
+        supabase
+          .from("finance_operations_entries")
+          .select("*")
+          .eq("payout_status", "paid"),
       ]);
 
       if (plansRes.error) {

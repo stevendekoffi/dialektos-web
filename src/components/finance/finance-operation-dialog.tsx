@@ -30,9 +30,11 @@ import type { FinanceOperationEntry } from "@/lib/data/types";
 import {
   FINANCE_CUSTOM_OPTION,
   FINANCE_PAYMENT_METHODS,
+  computePayoutTransactionFees,
   getPresetsForFlow,
   type FinanceOperationFlow,
 } from "@/lib/domain/finance-ops";
+import { formatFcfa } from "@/lib/domain/payment-methods";
 import { getTodayIsoInParis } from "@/lib/domain/renewal";
 
 const NO_PAYMENT_METHOD = "__none__";
@@ -108,6 +110,14 @@ export function FinanceOperationDialog({
   const resolvedCategory = isCustom
     ? customCategory.trim()
     : selectedCategory;
+  const hasBasePayout = entry?.basePayoutFcfa != null;
+  const parsedAmountPreview = Number.parseInt(amount, 10);
+  const computedTransactionFees = hasBasePayout
+    ? computePayoutTransactionFees(
+        entry?.basePayoutFcfa,
+        Number.isFinite(parsedAmountPreview) ? parsedAmountPreview : 0
+      )
+    : 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,6 +132,16 @@ export function FinanceOperationDialog({
     const parsedAmount = Number.parseInt(amount, 10);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setError("Amount must be a positive whole number in FCFA.");
+      return;
+    }
+    if (
+      hasBasePayout &&
+      entry?.basePayoutFcfa != null &&
+      parsedAmount < entry.basePayoutFcfa
+    ) {
+      setError(
+        `Total paid out cannot be less than Base payout (${formatFcfa(entry.basePayoutFcfa)}).`
+      );
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) {
@@ -140,6 +160,12 @@ export function FinanceOperationDialog({
         paymentMethod:
           paymentMethod === NO_PAYMENT_METHOD ? "" : paymentMethod,
         note: note.trim(),
+        teacherId: entry?.teacherId ?? null,
+        payoutPeriod: entry?.payoutPeriod ?? "",
+        basePayoutFcfa: entry?.basePayoutFcfa ?? null,
+        transactionFeesFcfa: hasBasePayout
+          ? computePayoutTransactionFees(entry?.basePayoutFcfa, parsedAmount)
+          : 0,
       };
 
       const res =
@@ -270,18 +296,39 @@ export function FinanceOperationDialog({
             </div>
           ) : null}
 
+          {hasBasePayout && entry?.basePayoutFcfa != null ? (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs">
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Base payout (calculated)</span>
+                <span className="font-mono font-semibold text-slate-900">
+                  {formatFcfa(entry.basePayoutFcfa)}
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between text-slate-600">
+                <span>Transaction fees (auto)</span>
+                <span className="font-mono font-semibold text-amber-700">
+                  {formatFcfa(computedTransactionFees)}
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Calculated automatically: Total paid out − Base payout
+              </p>
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="finop-amount"
                 className="mb-1.5 block text-xs font-medium text-slate-700"
               >
-                Amount (FCFA) <span className="text-rose-500">*</span>
+                {hasBasePayout ? "Total paid out (FCFA)" : "Amount (FCFA)"}{" "}
+                <span className="text-rose-500">*</span>
               </label>
               <Input
                 id="finop-amount"
                 type="number"
-                min={1}
+                min={hasBasePayout && entry?.basePayoutFcfa != null ? Math.max(1, entry.basePayoutFcfa) : 1}
                 max={500000000}
                 step={1}
                 value={amount}

@@ -53,7 +53,7 @@ function collectAllTransactions(store: MockStore): FinanceTransaction[] {
     }
   }
   for (const entry of store.financeOperations) {
-    if (entry.flow !== "income") continue;
+    if (entry.payoutStatus === "pending" || entry.flow !== "income") continue;
     transactions.push({
       id: entry.id,
       learnerId: "",
@@ -111,6 +111,7 @@ export function createMockFinanceRepository(
         }
       }
       for (const entry of store.financeOperations) {
+        if (entry.payoutStatus === "pending") continue;
         set.add(entry.entryDate.slice(0, 7));
       }
       return Array.from(set).sort((a, b) => b.localeCompare(a));
@@ -168,6 +169,7 @@ export function createMockFinanceRepository(
       let expenseCount = 0;
       for (const entry of store.financeOperations) {
         if (
+          entry.payoutStatus !== "pending" &&
           entry.flow === "expense" &&
           entry.entryDate >= filters.from &&
           entry.entryDate <= filters.to

@@ -223,6 +223,7 @@ export type Database = {
       finance_operations_entries: {
         Row: {
           amount_fcfa: number
+          base_payout_fcfa: number | null
           category: string
           counterparty: string
           created_at: string
@@ -233,11 +234,16 @@ export type Database = {
           id: string
           note: string
           payment_method: string
+          payout_period: string
+          payout_status: string
+          teacher_id: string | null
+          transaction_fees_fcfa: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           amount_fcfa: number
+          base_payout_fcfa?: number | null
           category: string
           counterparty?: string
           created_at?: string
@@ -248,10 +254,15 @@ export type Database = {
           id?: string
           note?: string
           payment_method?: string
+          payout_period?: string
+          payout_status?: string
+          teacher_id?: string | null
+          transaction_fees_fcfa?: number
           updated_at?: string
         }
         Update: {
           amount_fcfa?: number
+          base_payout_fcfa?: number | null
           category?: string
           counterparty?: string
           created_at?: string
@@ -262,6 +273,10 @@ export type Database = {
           id?: string
           note?: string
           payment_method?: string
+          payout_period?: string
+          payout_status?: string
+          teacher_id?: string | null
+          transaction_fees_fcfa?: number
           updated_at?: string
         }
         Relationships: [
@@ -270,6 +285,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "finance_operations_entries_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
             referencedColumns: ["id"]
           },
         ]
@@ -866,6 +888,39 @@ export type Database = {
           },
         ]
       }
+      teacher_action_rates: {
+        Row: {
+          id: string
+          rate_fcfa: number
+          task_type: string
+          teacher_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          rate_fcfa?: number
+          task_type: string
+          teacher_id: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          rate_fcfa?: number
+          task_type?: string
+          teacher_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_action_rates_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teacher_payment_methods: {
         Row: {
           created_at: string
@@ -1334,3 +1389,4 @@ export const Constants = {
     },
   },
 } as const
+

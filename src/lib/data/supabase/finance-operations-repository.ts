@@ -7,7 +7,10 @@ import type {
   FinanceOperationsRepository,
   UpdateFinanceOperationInput,
 } from "@/lib/data/types";
-import type { FinanceOperationFlow } from "@/lib/domain/finance-ops";
+import {
+  computePayoutTransactionFees,
+  type FinanceOperationFlow,
+} from "@/lib/domain/finance-ops";
 import { getTodayIsoInParis } from "@/lib/domain/renewal";
 import { sanitizePostgrestOrTerm } from "@/lib/data/supabase/mappers";
 import type {
@@ -35,6 +38,12 @@ function mapRow(row: RawFinOpsRow): FinanceOperationEntry {
     counterparty: row.counterparty ?? "",
     paymentMethod: row.payment_method ?? "",
     note: row.note ?? "",
+    teacherId: row.teacher_id ?? null,
+    payoutPeriod: row.payout_period ?? "",
+    basePayoutFcfa:
+      row.base_payout_fcfa != null ? Number(row.base_payout_fcfa) : null,
+    transactionFeesFcfa: Number(row.transaction_fees_fcfa ?? 0),
+    payoutStatus: row.payout_status === "pending" ? "pending" : "paid",
     createdByName: row.created_by_name ?? "",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -49,6 +58,7 @@ function applyFinOpsFilters<
   filters: Omit<FinanceOperationFilters, "page" | "size" | "sortField" | "sortDir">
 ): T {
   let q = query
+    .eq("payout_status", "paid")
     .gte("entry_date", filters.from)
     .lte("entry_date", filters.to);
 
@@ -96,6 +106,7 @@ export function createSupabaseFinanceOperationsRepository(
         supabase
           .from("finance_operations_entries")
           .select("flow, category, amount_fcfa")
+          .eq("payout_status", "paid")
           .gte("entry_date", filters.from)
           .lte("entry_date", filters.to),
       ]);
@@ -142,7 +153,8 @@ export function createSupabaseFinanceOperationsRepository(
     async listAvailablePeriods(): Promise<{ years: string[]; months: string[] }> {
       const { data, error } = await supabase
         .from("finance_operations_entries")
-        .select("entry_date");
+        .select("entry_date")
+        .eq("payout_status", "paid");
 
       if (error) {
         throw new Error(
@@ -198,16 +210,29 @@ export function createSupabaseFinanceOperationsRepository(
         data: { user },
       } = await supabase.auth.getUser();
 
+      const amountFcfa = Math.round(input.amountFcfa);
+      const basePayoutFcfa =
+        input.basePayoutFcfa != null ? Math.round(input.basePayoutFcfa) : null;
+      const transactionFeesFcfa =
+        basePayoutFcfa != null
+          ? computePayoutTransactionFees(basePayoutFcfa, amountFcfa)
+          : Math.max(0, Math.round(input.transactionFeesFcfa ?? 0));
+
       const { data, error } = await supabase
         .from("finance_operations_entries")
         .insert({
           flow: input.flow,
           category: input.category.trim(),
-          amount_fcfa: Math.round(input.amountFcfa),
+          amount_fcfa: amountFcfa,
           entry_date: input.entryDate.slice(0, 10),
           counterparty: (input.counterparty ?? "").trim(),
           payment_method: (input.paymentMethod ?? "").trim(),
           note: (input.note ?? "").trim(),
+          teacher_id: input.teacherId ?? null,
+          payout_period: (input.payoutPeriod ?? "").trim(),
+          base_payout_fcfa: basePayoutFcfa,
+          transaction_fees_fcfa: transactionFeesFcfa,
+          payout_status: input.payoutStatus ?? "paid",
           created_by: user?.id ?? null,
           created_by_name: actorName,
         })
@@ -242,6 +267,52 @@ export function createSupabaseFinanceOperationsRepository(
         patch.payment_method = input.paymentMethod.trim();
       }
       if (input.note !== undefined) patch.note = input.note.trim();
+      if (input.teacherId !== undefined) patch.teacher_id = input.teacherId;
+      if (input.payoutPeriod !== undefined) {
+        patch.payout_period = input.payoutPeriod.trim();
+      }
+      if (input.basePayoutFcfa !== undefined) {
+        patch.base_payout_fcfa =
+          input.basePayoutFcfa != null
+            ? Math.round(input.basePayoutFcfa)
+            : null;
+      }
+      if (input.payoutStatus !== undefined) {
+        patch.payout_status = input.payoutStatus;
+      }
+
+      if (
+        input.amountFcfa !== undefined ||
+        input.basePayoutFcfa !== undefined ||
+        input.transactionFeesFcfa !== undefined
+      ) {
+        const { data: existingRow } = await supabase
+          .from("finance_operations_entries")
+          .select("amount_fcfa, base_payout_fcfa")
+          .eq("id", id)
+          .single();
+
+        const effectiveAmount =
+          patch.amount_fcfa ?? Number(existingRow?.amount_fcfa ?? 0);
+        const effectiveBase =
+          patch.base_payout_fcfa !== undefined
+            ? patch.base_payout_fcfa
+            : existingRow?.base_payout_fcfa != null
+              ? Number(existingRow.base_payout_fcfa)
+              : null;
+
+        if (effectiveBase != null) {
+          patch.transaction_fees_fcfa = computePayoutTransactionFees(
+            effectiveBase,
+            effectiveAmount
+          );
+        } else if (input.transactionFeesFcfa !== undefined) {
+          patch.transaction_fees_fcfa = Math.max(
+            0,
+            Math.round(input.transactionFeesFcfa)
+          );
+        }
+      }
 
       const { data, error } = await supabase
         .from("finance_operations_entries")
